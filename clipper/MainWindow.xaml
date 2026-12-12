@@ -1,8 +1,8 @@
-<Window x:Class="clipper.MainWindow"
+﻿<Window x:Class="clipper.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="280"
-        Height="340"
+        Height="520"
         WindowStyle="None"
         ResizeMode="NoResize"
         AllowsTransparency="True"
@@ -12,12 +12,10 @@
         Loaded="Window_Loaded"
         Closed="Window_Closed"
         Closing="Window_Closing"
-        MouseLeftButtonDown="Window_MouseLeftButtonDown"
         MouseRightButtonUp="Window_MouseRightButtonUp">
 
     <Grid>
 
-        <Viewbox MaxHeight="86" StretchDirection="DownOnly" VerticalAlignment="Top">
         <Border
             x:Name="SpeechBubble"
             Background="#FFF8E79A"
@@ -27,35 +25,45 @@
             Padding="12"
             VerticalAlignment="Top"
             HorizontalAlignment="Center"
-            Width="260"
+            Width="250"
+            Visibility="Collapsed"
             Opacity="1">
 
             <TextBlock
                 x:Name="SpeechText"
-                Text="Похоже, ты пытаешься работать."
+                Text=""
                 Foreground="Black"
                 FontFamily="Comic Sans MS"
-                FontSize="15"
+                FontSize="16"
                 FontWeight="Bold"
                 TextWrapping="Wrap"
                 TextAlignment="Center"/>
         </Border>
-        </Viewbox>
 
-        <Viewbox Width="240" Height="260"
-                 Stretch="Uniform"
-                 HorizontalAlignment="Center"
-                 VerticalAlignment="Bottom"
-                 RenderTransformOrigin="0.5,1">
+        <Border x:Name="StatusPanel" Background="#EEFFFFFF" CornerRadius="8" Padding="8"
+                Width="250" VerticalAlignment="Bottom" Margin="0,0,0,265" Visibility="Collapsed">
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontFamily="Segoe UI" FontSize="12"
+                       Foreground="#555555" TextAlignment="Center"/>
+        </Border>
+
+        <Viewbox x:Name="CharacterView" Width="240" Height="260" Stretch="Uniform"
+                 HorizontalAlignment="Center" VerticalAlignment="Bottom" RenderTransformOrigin="0.5,1"
+                 MouseLeftButtonDown="Clippy_MouseLeftButtonDown"
+                 MouseLeftButtonUp="Clippy_MouseLeftButtonUp" MouseMove="Clippy_MouseMove">
             <Viewbox.RenderTransform>
                 <TransformGroup>
-                    <ScaleTransform x:Name="ClippyScale" ScaleX="1" ScaleY="1"/>
-                    <RotateTransform x:Name="ClippyRotate" Angle="0"/>
-                    <TranslateTransform x:Name="ClippyTranslate" Y="0"/>
+                    <ScaleTransform x:Name="ClippyScale"
+                            ScaleX="1"
+                            ScaleY="1"/>
+
+                    <RotateTransform x:Name="ClippyRotate"
+                             Angle="0"/>
+
+                    <TranslateTransform x:Name="ClippyTranslate"
+                                Y="0"/>
                 </TransformGroup>
             </Viewbox.RenderTransform>
-            <Grid x:Name="CharacterCanvas" Width="1254" Height="1254">
-                <!-- База закрывает края глаз; зрачки остаются внутри глазниц. -->
+            <Grid x:Name="CharacterCanvas" Width="1254" Height="1254" Background="Transparent">
                 <Canvas x:Name="EyesCanvas" IsHitTestVisible="False"/>
                 <Image x:Name="ClippyImage" Stretch="Fill"/>
                 <Canvas x:Name="Wardrobe" IsHitTestVisible="False"/>

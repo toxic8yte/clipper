@@ -1,42 +1,29 @@
-# Clipper 0.1.0-beta.1
+# Clipper AI — portable Windows build
 
-Первая бета-версия: четыре персонажа, реакции на приложения, анимация глаз,
-слежение за курсором, сон при бездействии и системный трей.
-Возможны ошибки: это предварительный релиз.
+Clipper includes the AI integration from [DNAshx/clipper](https://github.com/DNAshx/clipper).
 
-## Скачать и запустить
+All twelve characters support local dialogue, animated eyes and editable AI prompts.
 
-- `clipper-0.1.0-beta.1-win-x64.zip` — обычные ПК с Intel/AMD, 64-битная Windows.
-- `clipper-0.1.0-beta.1-win-arm64.zip` — Windows на ARM64.
+## Run
 
-Распакуйте **весь архив** в отдельную папку и запустите `clipper.exe`.
-Папки `Assets` и `Archetypes` должны оставаться рядом с EXE.
-.NET включён в архив; устанавливать SDK или runtime для запуска не требуется.
-Смена персонажа и выход доступны через ПКМ; приложение также имеет значок в трее.
+Extract the entire archive to a folder and run `clipper.exe`. Keep **Assets** and **Archetypes** beside the executable. The .NET runtime is included.
 
-Для Windows 10 и 11 используются одни и те же архивы соответствующей архитектуры.
-Рекомендуется актуальная Windows 11. Запуск x64 из распакованного ZIP проверен
-на Windows 10 22H2; это не означает официальную поддержку ОС Microsoft.
-ARM64-сборка скомпилирована, но запуск на ARM-устройстве ещё не проверен.
-Windows 7/8/8.1 этим релизом не поддерживаются.
-Поддерживаемые Microsoft версии ОС для .NET 10:
-https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md
+Offline speech works by default. For AI speech, add a provider API key and select a model. API usage is billed by your provider. If you already use Clipper AI, your settings are loaded from `%LOCALAPPDATA%\ClipperAI\settings.dat`; existing keys and customized prompts are preserved.
 
-## Собрать из исходников
+Right click the character to open **Персонаж** (character selection) or **Настройки LLM и промпты…** (settings). In settings, **Персонаж** lets you edit each character's personality; **Промпты** contains shared instructions and event prompts. A left click generates a character-specific response. Dragging moves the character. Exit through the tray or right-click menu.
 
-Нужны Windows, PowerShell и [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
-Из корня репозитория:
+Goth Girl responds to explicit interactions and does not initiate automatic dialogue. Metalcore wakes automatically for FL Studio; clicking can wake any character. Context sharing and automatic application reactions remain optional and off by default.
+
+Use x64 on a 64-bit Intel/AMD Windows PC and ARM64 on Windows on ARM. ARM64 execution has not been verified on an ARM device. Reference artwork is not included in portable builds.
+
+## Build
+
+From the repository root, with Windows and the .NET 10 SDK:
 
 ```powershell
-dotnet build clipper/clipper.csproj -c Release
-dotnet run --project clipper/clipper.csproj
+dotnet build clipper.slnx -c Release
+dotnet run --project tests/Clipper.Tests -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File clipper/publish-beta.ps1
 ```
 
-Скрипт создаёт самостоятельные ZIP для x64 и ARM64 в `clipper/artifacts`.
-Для одной архитектуры передайте `-Runtime win-x64`, `win-arm64` или `win-x86`.
-32-битную сборку можно собрать этим же скриптом при необходимости.
-Исходные варианты картинок из `references` и локальные аудиофайлы в релиз не входят.
-
-Версия задаётся в `clipper/clipper.csproj`. Следующие беты: `0.1.0-beta.2`,
-`0.1.0-beta.3`; стабильный релиз: `0.1.0`. Тег GitHub имеет префикс `v`.
+The publish script creates x64 and ARM64 ZIPs under `clipper/artifacts`. Pass `-Runtime win-x64` to build x64 only. See the repository's main README for provider setup, workspace troubleshooting, privacy details, and complete controls.

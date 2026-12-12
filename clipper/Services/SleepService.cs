@@ -12,7 +12,7 @@ namespace clipper.Services
         private bool idleTriggered;
 
         private readonly TimeSpan sleepAfter =
-            TimeSpan.FromSeconds(20);
+            TimeSpan.FromMinutes(3);
 
         public event Action? IdleReached;
         public event Action? ActivityDetected;

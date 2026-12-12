@@ -35,16 +35,14 @@ public partial class MainWindow
         if (style.Head == Headwear.Hat) Wear("hat", 361, -87, 552, 291, 15);
     }
 
-    private void SetOutfit(Outfit top, Headwear head)
+    private async void SetOutfit(Outfit top, Headwear head)
     {
+        if (style.Character != "default") await SelectCharacterAsync("default", greet: false);
+        if (style.Character != "default") return;
         style.Top = top;
         style.Head = head;
-        if (style.Character != "default") ChangeArchetype("default");
-        else
-        {
-            Dress();
-            style.Save();
-        }
+        Dress();
+        style.Save();
     }
 
     private static MenuItem Options<T>(string title, T selected, string[] labels, Action<T> select)
@@ -62,14 +60,6 @@ public partial class MainWindow
 
     private void AddStyleMenus(System.Windows.Controls.ContextMenu menu)
     {
-        var characters = new MenuItem { Header = "Персонаж" };
-        foreach (var id in archetypeService.GetAvailableArchetypeIds().OrderBy(id => id != "default").ThenBy(id => id))
-        {
-            var item = new MenuItem { Header = new ArchetypeService(id).Current.DisplayName, IsChecked = style.Character == id };
-            item.Click += (_, _) => ChangeArchetype(id);
-            characters.Items.Add(item);
-        }
-        menu.Items.Add(characters);
         var clothes = new MenuItem { Header = "Гардероб Скрепыша" };
         void Preset(string label, Outfit top, Headwear head)
         {
