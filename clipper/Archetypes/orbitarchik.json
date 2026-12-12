@@ -1,0 +1,40 @@
+{
+  "id": "orbitarchik",
+  "displayName": "Орбитарчик",
+  "behavior": {
+    "cooldownMultiplier": 1,
+    "clickOnly": false,
+    "wakeTriggers": []
+  },
+  "sprites": {
+    "base": "orbitarchik/orbitarchik.png",
+    "idle": "orbitarchik/orbitarchik.png",
+    "blink": "orbitarchik/orbitarchik.png",
+    "sleep": "orbitarchik/orbitarchik.png",
+    "eyes": {
+      "maskBaseEyes": true,
+      "proceduralWhites": true,
+      "proceduralPupils": true,
+      "proceduralLids": true,
+      "lidColor": "#252423",
+      "left": {
+        "x": 446,
+        "y": 219,
+        "width": 41,
+        "height": 38,
+        "pupilSize": 17,
+        "maxPupilOffset": 8,
+        "lidHeight": 38
+      },
+      "right": {
+        "x": 555,
+        "y": 219,
+        "width": 41,
+        "height": 38,
+        "pupilSize": 17,
+        "maxPupilOffset": 8,
+        "lidHeight": 38
+      }
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "id": "matcha",
+  "displayName": "Матча",
+  "sprites": {
+    "base": "matcha/base.png",
+    "eyes": {
+      "maskBaseEyes": true,
+      "proceduralWhites": true,
+      "proceduralPupils": true,
+      "proceduralLids": true,
+      "lidColor": "#ba8654",
+      "left": {
+        "x": 124,
+        "y": 160,
+        "width": 66,
+        "height": 51,
+        "pupilSize": 38,
+        "maxPupilOffset": 6,
+        "lidHeight": 51,
+        "aperture": "M 1,2 Q 34.32,0 66,24 C 60.720000000000006,63.75 0,62.73 1,2 Z"
+      },
+      "right": {
+        "x": 220,
+        "y": 186,
+        "width": 73,
+        "height": 47,
+        "pupilSize": 35,
+        "maxPupilOffset": 6,
+        "lidHeight": 47,
+        "aperture": "M 1,2 Q 37.96,0 73,13 C 67.16,58.75 0,57.81 1,2 Z"
+      }
+    }
+  }
+}

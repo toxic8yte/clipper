@@ -1,0 +1,40 @@
+{
+  "id": "elf",
+  "displayName": "Эльф-автомеханик",
+  "behavior": {
+    "cooldownMultiplier": 1,
+    "clickOnly": false,
+    "wakeTriggers": []
+  },
+  "sprites": {
+    "base": "elf/elf.png",
+    "idle": "elf/elf.png",
+    "blink": "elf/elf.png",
+    "sleep": "elf/elf.png",
+    "eyes": {
+      "maskBaseEyes": true,
+      "proceduralWhites": true,
+      "proceduralPupils": true,
+      "proceduralLids": true,
+      "lidColor": "#975432",
+      "left": {
+        "x": 338,
+        "y": 274,
+        "width": 108,
+        "height": 93,
+        "pupilSize": 49,
+        "maxPupilOffset": 16,
+        "lidHeight": 93
+      },
+      "right": {
+        "x": 473,
+        "y": 299,
+        "width": 112,
+        "height": 96,
+        "pupilSize": 50,
+        "maxPupilOffset": 16,
+        "lidHeight": 96
+      }
+    }
+  }
+}

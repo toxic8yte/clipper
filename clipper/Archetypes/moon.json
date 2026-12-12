@@ -1,0 +1,34 @@
+{
+  "id": "moon",
+  "displayName": "Луна",
+  "sprites": {
+    "base": "moon/base.png",
+    "eyes": {
+      "maskBaseEyes": true,
+      "proceduralWhites": true,
+      "proceduralPupils": true,
+      "proceduralLids": true,
+      "lidColor": "#d76598",
+      "left": {
+        "x": 180,
+        "y": 138,
+        "width": 70,
+        "height": 50,
+        "pupilSize": 37,
+        "maxPupilOffset": 6,
+        "lidHeight": 50,
+        "aperture": "M 1,2 Q 36.4,0 70,24 C 64.4,62.5 0,61.5 1,2 Z"
+      },
+      "right": {
+        "x": 272,
+        "y": 165,
+        "width": 76,
+        "height": 48,
+        "pupilSize": 36,
+        "maxPupilOffset": 6,
+        "lidHeight": 48,
+        "aperture": "M 1,2 Q 39.52,0 76,13 C 69.92,60 0,59.04 1,2 Z"
+      }
+    }
+  }
+}

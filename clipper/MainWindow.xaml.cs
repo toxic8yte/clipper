@@ -38,7 +38,11 @@ namespace clipper
             InitializeComponent();
 
             trayService = new TrayService();
-            archetypeService = new ArchetypeService("default");
+            archetypeService = new ArchetypeService();
+            if (archetypeService.GetAvailableArchetypeIds().Contains(style.Character))
+                archetypeService.Change(style.Character);
+            else
+                style.Character = "default";
 
             trayService.ShowRequested += ShowFromTray;
             trayService.ExitRequested += ExitFromTray;
@@ -57,6 +61,7 @@ namespace clipper
 
             spriteService = new CharacterSpriteService(CharacterCanvas, EyesCanvas, ClippyImage);
             spriteService.SetSprites(archetypeService.Current.Sprites);
+            Dress();
             blinkService = new BlinkService(spriteService.SetBlinking);
             cursorTrackingService = new CursorTrackingService(CharacterCanvas, spriteService);
 
@@ -121,7 +126,7 @@ namespace clipper
 
             SpeechText.Text = text;
 
-            AnimationService.React(ClippyTranslate);
+            if (!style.Current().Quiet) AnimationService.React(ClippyTranslate);
             AnimationService.AnimateSpeechBubble(SpeechBubble);
 
             speechTimer.Stop();
@@ -148,6 +153,9 @@ namespace clipper
 
             blinkService.Stop();
             spriteService.SetSprites(archetype.Sprites);
+            style.Character = archetypeId;
+            Dress();
+            style.Save();
             blinkService.Start();
 
             stateService.SetIdle();
@@ -227,7 +235,7 @@ namespace clipper
 
             if (e.ClickCount == 2)
             {
-                Say(reactionService.GetGenericPhrase());
+                Say(style.Current().Speak(reactionService.GetGenericPhrase()));
                 return;
             }
 
@@ -279,7 +287,7 @@ namespace clipper
             };
 
             cooldown =
-                archetypeService.ApplyCooldown(cooldown);
+                style.Current().Delay(archetypeService.ApplyCooldown(cooldown));
 
             if (!cooldownService.CanReact(
                     cooldownKey,
@@ -293,7 +301,7 @@ namespace clipper
 
             if (!string.IsNullOrWhiteSpace(phrase))
             {
-                Say(phrase);
+                Say(style.Current().Speak(phrase, automatic: true));
 
                 cooldownService.MarkReacted(
                     cooldownKey);
@@ -313,7 +321,7 @@ namespace clipper
 
             phraseItem.Click += (_, _) =>
             {
-                Say(reactionService.GetGenericPhrase());
+                Say(style.Current().Speak(reactionService.GetGenericPhrase()));
             };
 
             MenuItem currentWindowItem = new MenuItem
@@ -345,56 +353,6 @@ namespace clipper
                 MoveToBottomRight();
             };
 
-            MenuItem archetypeMenu = new MenuItem
-            {
-                Header = "Персонаж"
-            };
-
-            MenuItem defaultItem = new MenuItem
-            {
-                Header = "Скрепыш"
-            };
-
-            defaultItem.Click += (_, _) =>
-            {
-                ChangeArchetype("default");
-            };
-
-            MenuItem gothItem = new MenuItem
-            {
-                Header = "Готичка"
-            };
-
-            gothItem.Click += (_, _) =>
-            {
-                ChangeArchetype("goth");
-            };
-
-            MenuItem gopnikItem = new MenuItem
-            {
-                Header = "Гопник"
-            };
-
-            gopnikItem.Click += (_, _) =>
-            {
-                ChangeArchetype("gopnique");
-            };
-
-            MenuItem metalcoreItem = new MenuItem
-            {
-                Header = "Металкорщик"
-            };
-
-            metalcoreItem.Click += (_, _) =>
-            {
-                ChangeArchetype("metalcore");
-            };
-
-            archetypeMenu.Items.Add(defaultItem);
-            archetypeMenu.Items.Add(gothItem);
-            archetypeMenu.Items.Add(gopnikItem);
-            archetypeMenu.Items.Add(metalcoreItem);
-
             MenuItem exitItem = new MenuItem
             {
                 Header = "Убить Скрепыша"
@@ -419,7 +377,7 @@ namespace clipper
             menu.Items.Add(currentWindowItem);
             menu.Items.Add(resetItem);
             menu.Items.Add(new Separator());
-            menu.Items.Add(archetypeMenu);
+            AddStyleMenus(menu);
 
             menu.Items.Add(hideItem);
 

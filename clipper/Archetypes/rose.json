@@ -1,0 +1,34 @@
+{
+  "id": "rose",
+  "displayName": "Роза",
+  "sprites": {
+    "base": "rose/base.png",
+    "eyes": {
+      "maskBaseEyes": true,
+      "proceduralWhites": true,
+      "proceduralPupils": true,
+      "proceduralLids": true,
+      "lidColor": "#df4383",
+      "left": {
+        "x": 153,
+        "y": 142,
+        "width": 85,
+        "height": 47,
+        "pupilSize": 35,
+        "maxPupilOffset": 6,
+        "lidHeight": 47,
+        "aperture": "M 1,2 Q 44.2,0 85,23 C 78.2,58.75 0,57.81 1,2 Z"
+      },
+      "right": {
+        "x": 276,
+        "y": 169,
+        "width": 85,
+        "height": 48,
+        "pupilSize": 36,
+        "maxPupilOffset": 6,
+        "lidHeight": 48,
+        "aperture": "M 1,2 Q 44.2,0 85,13 C 78.2,60 0,59.04 1,2 Z"
+      }
+    }
+  }
+}

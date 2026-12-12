@@ -17,6 +17,7 @@
 
     <Grid>
 
+        <Viewbox MaxHeight="86" StretchDirection="DownOnly" VerticalAlignment="Top">
         <Border
             x:Name="SpeechBubble"
             Background="#FFF8E79A"
@@ -26,7 +27,7 @@
             Padding="12"
             VerticalAlignment="Top"
             HorizontalAlignment="Center"
-            Width="250"
+            Width="260"
             Opacity="1">
 
             <TextBlock
@@ -34,11 +35,12 @@
                 Text="Похоже, ты пытаешься работать."
                 Foreground="Black"
                 FontFamily="Comic Sans MS"
-                FontSize="16"
+                FontSize="15"
                 FontWeight="Bold"
                 TextWrapping="Wrap"
                 TextAlignment="Center"/>
         </Border>
+        </Viewbox>
 
         <Viewbox Width="240" Height="260"
                  Stretch="Uniform"
@@ -56,6 +58,7 @@
                 <!-- База закрывает края глаз; зрачки остаются внутри глазниц. -->
                 <Canvas x:Name="EyesCanvas" IsHitTestVisible="False"/>
                 <Image x:Name="ClippyImage" Stretch="Fill"/>
+                <Canvas x:Name="Wardrobe" IsHitTestVisible="False"/>
             </Grid>
         </Viewbox>
 
