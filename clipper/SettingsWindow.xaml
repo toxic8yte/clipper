@@ -26,14 +26,14 @@
         </Grid.RowDefinitions>
         <StackPanel Margin="0,0,0,16">
             <TextBlock Text="Дайте персонажу голос" FontSize="26" FontWeight="SemiBold"/>
-            <TextBlock Text="Без API-ключа используются локальные реплики." Foreground="#555" Margin="0,6,0,0"/>
+            <TextBlock Text="{Binding HelpText}" TextWrapping="Wrap" Foreground="#555" Margin="0,6,0,0"/>
         </StackPanel>
         <TabControl Grid.Row="1" Background="White" Padding="12">
             <TabItem Header="Подключение">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12">
                         <TextBlock Text="Провайдер"/>
-                        <ComboBox x:Name="ProviderBox" SelectionChanged="Provider_Changed"/>
+                        <ComboBox x:Name="ProviderBox" ItemsSource="{Binding Providers}" SelectionChanged="Provider_Changed"/>
                         <TextBlock Text="API-ключ"/>
                         <PasswordBox x:Name="KeyBox" Padding="8" Margin="0,4,0,8" PasswordChanged="Key_Changed"/>
                         <WrapPanel Margin="0,0,0,12">
@@ -78,7 +78,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="12">
                         <TextBlock Text="Персонаж" FontWeight="SemiBold"/>
-                        <ComboBox x:Name="CharacterBox" DisplayMemberPath="DisplayName" SelectedValuePath="Id"
+                        <ComboBox x:Name="CharacterBox" ItemsSource="{Binding Characters}" DisplayMemberPath="DisplayName" SelectedValuePath="Id"
                                   SelectionChanged="Character_Changed"/>
                         <TextBlock x:Name="CharacterBehaviorText" TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,12"/>
                         <TextBlock Text="Характер и манера речи (промпт для LLM)" FontWeight="SemiBold"/>

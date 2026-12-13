@@ -1,6 +1,5 @@
 using clipper.Models;
 using System.Net.Http;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -11,8 +10,41 @@ public sealed class LlmException(string message, string? code = null) : Exceptio
     public string? Code { get; } = code;
 }
 
-public sealed partial class LlmService(HttpClient client)
+public interface ITextGenerator
 {
+    Task<string> GenerateAsync(LlmSettings settings, string system, string user,
+        CancellationToken cancellationToken = default, bool chatMode = false);
+}
+
+public interface IModelSource
+{
+    Task<string[]> ListModelsAsync(LlmSettings settings, CancellationToken cancellationToken = default);
+}
+
+internal interface ILlmProvider : IModelSource
+{
+    Task<string> CompleteAsync(LlmSettings settings, string system, string user, CancellationToken token);
+}
+
+public sealed class LlmService : ITextGenerator, IModelSource
+{
+    private readonly IReadOnlyDictionary<LlmProvider, ILlmProvider> providers;
+
+    public LlmService(HttpClient client) : this(new Dictionary<LlmProvider, ILlmProvider>
+    {
+        [LlmProvider.OpenAI] = new OpenAiProvider(client),
+        [LlmProvider.Anthropic] = new AnthropicProvider(client),
+        [LlmProvider.Gemini] = new GeminiProvider(client)
+    }) { }
+
+    internal LlmService(IReadOnlyDictionary<LlmProvider, ILlmProvider> providers) => this.providers = providers;
+
+    private ILlmProvider For(LlmSettings settings) => providers.TryGetValue(settings.Provider, out var provider)
+        ? provider : throw new LlmException("Выберите провайдера LLM в настройках.");
+
+    public Task<string[]> ListModelsAsync(LlmSettings settings, CancellationToken cancellationToken = default) =>
+        For(settings).ListModelsAsync(settings, cancellationToken);
+
     public async Task<string> GenerateAsync(LlmSettings settings, string system, string user,
         CancellationToken cancellationToken = default, bool chatMode = false)
     {
@@ -21,8 +53,7 @@ public sealed partial class LlmService(HttpClient client)
 
         try
         {
-            using var json = await SendJsonAsync(settings, () => CreateRequest(settings, system, user), cancellationToken);
-            string text = ParseText(settings.Provider, json.RootElement);
+            string text = await For(settings).CompleteAsync(settings, system, user, cancellationToken);
             if (string.IsNullOrWhiteSpace(text))
                 throw new LlmException("Модель не вернула текст. Попробуйте другую модель или промпт.");
             if (chatMode) return text.Trim();
@@ -36,86 +67,12 @@ public sealed partial class LlmService(HttpClient client)
 
     internal static string BubbleText(string text)
     {
-            text = Regex.Replace(text, @"\s+", " ").Trim().Trim('"', '«', '»');
-            if (text.Length > 180)
-            {
-                int end = char.IsHighSurrogate(text[176]) ? 176 : 177;
-                text = text[..end].TrimEnd() + "…";
-            }
-            return text;
-    }
-
-    private static HttpRequestMessage CreateRequest(LlmSettings settings, string system, string user)
-    {
-        var provider = settings.ActiveProvider;
-        HttpRequestMessage request;
-        switch (settings.Provider)
+        text = Regex.Replace(text, @"\s+", " ").Trim().Trim('"', '«', '»');
+        if (text.Length > 180)
         {
-            case LlmProvider.OpenAI:
-                var body = new Dictionary<string, object>
-                {
-                    ["model"] = provider.Model, ["instructions"] = system, ["input"] = user,
-                    ["max_output_tokens"] = provider.Model == "gpt-6-luna" || provider.Model == "gpt-6-sol" ? 256 : 1024,
-                    ["store"] = false
-                };
-                if (provider.Model == "gpt-6-luna" || provider.Model == "gpt-6-sol")
-                    body["reasoning"] = new { effort = "none" };
-                else if (provider.Model == "gpt-6-astra")
-                    body["reasoning"] = new { effort = "low" };
-                request = new(HttpMethod.Post, "https://api.openai.com/v1/responses") { Content = JsonContent.Create(body) };
-                break;
-            case LlmProvider.Anthropic:
-                request = new(HttpMethod.Post, "https://api.anthropic.com/v1/messages")
-                {
-                    Content = JsonContent.Create(new { model = provider.Model, system, max_tokens = 256,
-                        messages = new[] { new { role = "user", content = user } } })
-                };
-                break;
-            case LlmProvider.Gemini:
-                var config = new Dictionary<string, object>
-                {
-                    ["maxOutputTokens"] = provider.Model == "gemini-3.5-flash-lite" ? 256 : 1024
-                };
-                if (provider.Model == "gemini-3.5-flash-lite")
-                    config["thinkingConfig"] = new { thinkingLevel = "MINIMAL" };
-                else if (provider.Model == "gemini-3.8-flash" || provider.Model == "gemini-3.1-pro-preview")
-                    config["thinkingConfig"] = new { thinkingLevel = "LOW" };
-                request = new(HttpMethod.Post, "https://generativelanguage.googleapis.com/v1beta/models/"
-                    + Uri.EscapeDataString(provider.Model) + ":generateContent")
-                {
-                    Content = JsonContent.Create(new
-                    {
-                        systemInstruction = new { parts = new[] { new { text = system } } },
-                        contents = new[] { new { role = "user", parts = new[] { new { text = user } } } },
-                        generationConfig = config
-                    })
-                };
-                break;
-            default: throw new LlmException("Выберите провайдера LLM в настройках.");
+            int end = char.IsHighSurrogate(text[176]) ? 176 : 177;
+            text = text[..end].TrimEnd() + "…";
         }
-        AddAuthentication(request, settings);
-        return request;
+        return text;
     }
-
-    private static string ParseText(LlmProvider provider, JsonElement root)
-    {
-        IEnumerable<JsonElement> parts = [];
-        if (provider == LlmProvider.OpenAI && root.TryGetProperty("output", out var output))
-            parts = output.EnumerateArray().Where(item => IsType(item, "message"))
-                .Where(item => item.TryGetProperty("content", out _))
-                .SelectMany(item => item.GetProperty("content").EnumerateArray())
-                .Where(item => IsType(item, "output_text"));
-        else if (provider == LlmProvider.Anthropic && root.TryGetProperty("content", out var content))
-            parts = content.EnumerateArray().Where(item => IsType(item, "text"));
-        else if (provider == LlmProvider.Gemini && root.TryGetProperty("candidates", out var candidates)
-            && candidates.GetArrayLength() > 0 && candidates[0].TryGetProperty("content", out var candidate)
-            && candidate.TryGetProperty("parts", out var geminiParts))
-            parts = geminiParts.EnumerateArray().Where(item => !item.TryGetProperty("thought", out var thought)
-                || thought.ValueKind != JsonValueKind.True);
-        return string.Join(" ", parts.Where(item => item.TryGetProperty("text", out var text)
-            && text.ValueKind == JsonValueKind.String).Select(item => item.GetProperty("text").GetString()));
-    }
-
-    private static bool IsType(JsonElement item, string type) => item.TryGetProperty("type", out var value)
-        && value.ValueKind == JsonValueKind.String && value.GetString() == type;
 }

@@ -1,6 +1,3 @@
-using System.IO;
-using System.Text.Json;
-
 namespace clipper.Services;
 
 public enum Profile { Default, Adhd, Autism, Combined, Dyslexia, Dyscalculia, Sensitive, Bipolar }
@@ -85,8 +82,6 @@ public sealed class Personality
 
 public sealed class Personalization
 {
-    private static readonly string FileName = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Clipper", "style.json");
     public string Character { get; set; } = "default";
     public int Scale { get; set; } = 60;
     public Top Top { get; set; }
@@ -98,29 +93,5 @@ public sealed class Personalization
         if (!Profiles.TryGetValue(Character, out var personality) || personality == null)
             Profiles[Character] = personality = new();
         return personality;
-    }
-
-    public static Personalization Load()
-    {
-        try
-        {
-            var data = JsonSerializer.Deserialize<Personalization>(File.ReadAllText(FileName));
-            if (data?.Profiles != null && !string.IsNullOrEmpty(data.Character)) return data;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
-        return new();
-    }
-
-    public void Save()
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(FileName)!);
-            File.WriteAllText(FileName, JsonSerializer.Serialize(this));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            System.Windows.MessageBox.Show("Не удалось сохранить настройки. Они действуют до выхода из Clipper.");
-        }
     }
 }

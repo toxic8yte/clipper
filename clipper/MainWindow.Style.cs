@@ -1,8 +1,4 @@
 using clipper.Services;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using Image = System.Windows.Controls.Image;
 using MenuItem = System.Windows.Controls.MenuItem;
 using Outfit = clipper.Services.Top;
 
@@ -10,39 +6,28 @@ namespace clipper;
 
 public partial class MainWindow
 {
-    private readonly Personalization style = Personalization.Load();
-
-    private void Dress()
+    private void SaveStyle()
     {
-        Wardrobe.Children.Clear();
-        if (style.Character != "default") return;
-        void Wear(string asset, double x, double y, double width, double height, double angle)
-        {
-            var item = new Image
-            {
-                Source = ImageService.Load($"original/wardrobe/{asset}/base.png"),
-                Width = width, Height = height, Stretch = Stretch.Fill,
-                RenderTransformOrigin = new System.Windows.Point(.5, .5),
-                RenderTransform = new RotateTransform(angle)
-            };
-            Canvas.SetLeft(item, x);
-            Canvas.SetTop(item, y);
-            Wardrobe.Children.Add(item);
-        }
-        if (style.Top == Outfit.Jacket) Wear("jacket", 261, 440, 556, 413, 11);
-        if (style.Top == Outfit.Shirt) Wear("shirt", 256, 440, 570, 425, 11);
-        if (style.Head == Headwear.Headphones) Wear("headphones", 168, -34, 858, 326, 15);
-        if (style.Head == Headwear.Hat) Wear("hat", 361, -87, 552, 291, 15);
+        if (!styles.TrySave(style))
+            SetStatus("Не удалось сохранить настройки внешнего вида.");
     }
 
     private async void SetOutfit(Outfit top, Headwear head)
     {
+        Action dress;
+        try { dress = wardrobe.Prepare("default", top, head); }
+        catch (Exception ex) when (ex is System.IO.IOException or FormatException or NotSupportedException
+            or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            SetStatus("Не удалось загрузить одежду. Проверьте файлы гардероба.");
+            return;
+        }
         if (style.Character != "default") await SelectCharacterAsync("default", greet: false);
         if (style.Character != "default") return;
         style.Top = top;
         style.Head = head;
-        Dress();
-        style.Save();
+        dress();
+        SaveStyle();
     }
 
     private static MenuItem Options<T>(string title, T selected, string[] labels, Action<T> select)
@@ -79,9 +64,9 @@ public partial class MainWindow
         var personality = style.Current();
         menu.Items.Add(Options("Нейропрофиль", personality.Profile,
             ["Обычный", "СДВГ", "РАС", "СДВГ + РАС", "Дислексия", "Дискалькулия", "Сенсорная чувствительность", "БАР · смена ритма"],
-            profile => { personality.Profile = profile; style.Save(); Say(personality.Speak("Профиль выбран.")); }));
+            profile => { personality.Profile = profile; Say(personality.Speak("Профиль выбран.")); SaveStyle(); }));
         menu.Items.Add(Options("Характер", personality.Tone,
             ["Обычный", "Дружелюбный", "Ироничный", "Спокойный", "Энергичный", "Любопытный", "Прямой", "Саркастичный", "Депрессивный"],
-            tone => { personality.Tone = tone; style.Save(); Say(personality.Speak("Обычный характер.")); }));
+            tone => { personality.Tone = tone; Say(personality.Speak("Обычный характер.")); SaveStyle(); }));
     }
 }

@@ -8,9 +8,11 @@ namespace clipper.Services
     {
         public ArchetypeDefinition Current { get; private set; }
 
-        public ArchetypeService(string archetypeId = "default")
+        public ArchetypeService(string archetypeId = "default") : this(Load(archetypeId)) { }
+
+        internal ArchetypeService(ArchetypeDefinition definition)
         {
-            Current = Load(archetypeId);
+            Current = definition;
         }
 
         public void Change(string archetypeId)
@@ -71,7 +73,7 @@ namespace clipper.Services
                 .Cast<string>()
                 .ToList();
         }
-        private static ArchetypeDefinition Load(string id)
+        internal static ArchetypeDefinition Load(string id)
         {
             string path = Path.Combine(
                 AppContext.BaseDirectory,
@@ -95,10 +97,13 @@ namespace clipper.Services
                     }
                 );
 
-            return definition
-                ?? throw new InvalidOperationException(
-                    $"Could not deserialize archetype '{id}'."
-                );
+            if (definition?.Id != id || string.IsNullOrWhiteSpace(definition.DisplayName) ||
+                definition.Sprites == null || definition.Behavior?.WakeTriggers == null ||
+                definition.Sprites.Eyes is { ProceduralLids: true, LidColor: null } ||
+                definition.Behavior.WakeTriggers.Any(string.IsNullOrWhiteSpace) ||
+                definition.Behavior.CooldownMultiplier is < 0 or > 100)
+                throw new InvalidDataException($"Invalid archetype '{id}'.");
+            return definition;
         }
     }
 }

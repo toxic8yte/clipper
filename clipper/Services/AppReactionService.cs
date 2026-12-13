@@ -1,11 +1,12 @@
-﻿using clipper.Data;
+using clipper.Data;
 using clipper.Models;
 
 namespace clipper.Services
 {
-    public class AppReactionService
+    internal sealed class AppReactionService(ReactionLibrary catalog, Random random)
     {
-        private readonly Random random = new();
+        public TimeSpan DelayFor(string process) =>
+            TimeSpan.FromSeconds(catalog.Cooldowns.GetValueOrDefault(process.ToLowerInvariant(), 30));
         private readonly Dictionary<string[], Queue<string>> remaining = new();
         private readonly Dictionary<string[], string> previous = new();
 
@@ -19,12 +20,12 @@ namespace clipper.Services
 
             // Сначала специальные приложения.
             // Порядок важен: Tor должен проверяться до обычного Firefox.
-            foreach (AppReaction reaction in ReactionLibrary.AppReactions)
+            foreach (AppReaction reaction in catalog.AppReactions)
             {
                 if (!Matches(reaction, window))
                     continue;
 
-                if (random.NextDouble() > reaction.Probability)
+                if (random.NextDouble() >= reaction.Probability)
                     return null;
 
                 return GetRandom(reaction.Phrases);
@@ -33,8 +34,8 @@ namespace clipper.Services
             // Затем универсальное правило для VPN
             if (LooksLikeVpn(window))
             {
-                if (random.NextDouble() < 0.45)
-                    return GetRandom(ReactionLibrary.VpnPhrases);
+                if (random.NextDouble() < catalog.VpnProbability)
+                    return GetRandom(catalog.VpnPhrases);
             }
 
             return null;
@@ -42,7 +43,7 @@ namespace clipper.Services
 
         public string GetGenericPhrase()
         {
-            return GetRandom(ReactionLibrary.GenericPhrases);
+            return GetRandom(catalog.GenericPhrases);
         }
 
         private bool Matches(
@@ -87,7 +88,7 @@ namespace clipper.Services
 
         private bool LooksLikeVpn(ActiveWindowInfo window)
         {
-            foreach (string keyword in ReactionLibrary.VpnKeywords)
+            foreach (string keyword in catalog.VpnKeywords)
             {
                 if (window.Title.Contains(
                         keyword,

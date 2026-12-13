@@ -6,7 +6,15 @@ using System.Text.Json.Serialization;
 
 namespace clipper.Services;
 
-public sealed class SettingsStore
+public interface ISettingsStore
+{
+    string? LoadError { get; }
+    bool HasSavedSettings { get; }
+    LlmSettings Load();
+    void Save(LlmSettings settings);
+}
+
+public sealed class SettingsStore : ISettingsStore
 {
     private readonly string path;
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -26,21 +34,24 @@ public sealed class SettingsStore
 
     public LlmSettings Load()
     {
-        if (!File.Exists(path)) return new();
+        LoadError = null;
         try
         {
             byte[] data = ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser);
             try
             {
-                var settings = JsonSerializer.Deserialize<LlmSettings>(data, JsonOptions) ?? new();
+                var settings = JsonSerializer.Deserialize<LlmSettings>(data, JsonOptions)
+                    ?? throw new JsonException("Missing settings");
                 settings.Normalize();
                 return settings;
             }
             finally { CryptographicOperations.ZeroMemory(data); }
         }
+        catch (FileNotFoundException) { return new(); }
+        catch (DirectoryNotFoundException) { return new(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or JsonException)
         {
-            LoadError = "Не удалось прочитать настройки. Откройте настройки LLM и сохраните их заново.";
+            LoadError = "Не удалось прочитать настройки. Откройте «Настройки LLM и промпты…».";
             return new();
         }
     }
@@ -52,10 +63,20 @@ public sealed class SettingsStore
         try { encrypted = ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser); }
         finally { CryptographicOperations.ZeroMemory(data); }
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        string temporary = path + ".tmp";
-        File.WriteAllBytes(temporary, encrypted);
-        File.Move(temporary, path, overwrite: true);
-        LoadError = null;
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, encrypted);
+            if (LoadError != null && File.Exists(path))
+                File.Replace(temporary, path, path + "." + Guid.NewGuid().ToString("N") + ".bak");
+            else
+                File.Move(temporary, path, overwrite: LoadError == null);
+            LoadError = null;
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
     }
 
     public static LlmSettings Copy(LlmSettings settings) => JsonSerializer.Deserialize<LlmSettings>(

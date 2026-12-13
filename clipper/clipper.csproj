@@ -8,14 +8,17 @@
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\original\clippy.ico</ApplicationIcon>
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>0.2.1</Version>
-    <AssemblyVersion>0.2.1.0</AssemblyVersion>
-    <FileVersion>0.2.1.0</FileVersion>
+    <Version>0.3.0</Version>
+    <AssemblyVersion>0.3.0.0</AssemblyVersion>
+    <FileVersion>0.3.0.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Vosk" Version="0.3.38" />
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <EmbeddedResource Include="Data/Reactions/ru.json" LogicalName="clipper.reactions.json" />
+    <Content Include="Data/Reactions/ru.json" CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Remove="Assets\**\*;Archetypes\*.json" />
     <Content Include="Assets\**\*.png;Assets\**\*.ico" Exclude="Assets\**\references\**">
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>

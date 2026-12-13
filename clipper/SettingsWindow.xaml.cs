@@ -1,5 +1,6 @@
 using clipper.Data;
 using clipper.Models;
+using clipper.ViewModels;
 using clipper.Services;
 using System.Diagnostics;
 using System.Windows;
@@ -10,9 +11,8 @@ namespace clipper;
 
 public partial class SettingsWindow : Window
 {
-    private readonly LlmSettings draft;
-    private readonly SettingsStore store;
-    private readonly LlmService llm;
+    private readonly SettingsViewModel model;
+    private LlmSettings draft => model.Draft;
     private readonly Dictionary<SpeechEvent, TextBox> promptBoxes = new();
     private LlmProvider? displayedProvider;
     private string? displayedCharacter;
@@ -21,15 +21,13 @@ public partial class SettingsWindow : Window
     private CancellationTokenSource? modelRefresh;
     private readonly CancellationTokenSource lifetime = new();
 
-    public LlmSettings? SavedSettings { get; private set; }
-
-    public SettingsWindow(LlmSettings settings, SettingsStore store, LlmService llm)
+    internal SettingsWindow(SettingsViewModel model)
     {
-        this.store = store;
-        this.llm = llm;
-        draft = SettingsStore.Copy(settings);
+        this.model = model;
+        DataContext = model;
         InitializeComponent();
-        CharacterBox.ItemsSource = CharacterPromptLibrary.All;
+        CharacterBox.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.UpdateTarget();
+        ProviderBox.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.UpdateTarget();
         CharacterBox.SelectedValue = draft.ArchetypeId;
         foreach (var speechEvent in Enum.GetValues<SpeechEvent>())
         {
@@ -49,7 +47,6 @@ public partial class SettingsWindow : Window
         LanguageBox.Text = draft.Language;
         ContextBox.IsChecked = draft.ShareWindowContext;
         AutomaticBox.IsChecked = draft.AutomaticReactions;
-        ProviderBox.ItemsSource = Enum.GetValues<LlmProvider>();
         ProviderBox.SelectedItem = draft.Provider;
         Loaded += (_, _) =>
         {
@@ -87,7 +84,7 @@ public partial class SettingsWindow : Window
             "goth" => "Готичка не начинает разговор сама. Отвечает на клик и команды меню.",
             "gopnique" => "Общительный персонаж с более частыми реакциями. Общий лимит API-запросов сохраняется.",
             "metalcore" => "Автоматически просыпается при активности в FL Studio. Клик по персонажу будит его всегда.",
-            _ => "Дружелюбный Скрепыш с обычной частотой реакций."
+            _ => $"{persona.DisplayName} — обычная частота реакций."
         };
     }
 
@@ -159,14 +156,14 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private async Task RefreshModelsAsync(CancellationToken cancellationToken)
+    internal async Task RefreshModelsAsync(CancellationToken cancellationToken)
     {
         CaptureProvider();
         var snapshot = SettingsStore.Copy(draft);
         ModelsStatusText.Text = "Загрузка моделей…";
         try
         {
-            var models = await llm.ListModelsAsync(snapshot, cancellationToken);
+            var models = await model.LoadModelsAsync(snapshot, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             // Key/provider edits cancel this operation. Never apply their older response.
             if (snapshot.Provider != draft.Provider || snapshot.ActiveProvider.ApiKey != KeyBox.Password.Trim()
@@ -230,25 +227,10 @@ public partial class SettingsWindow : Window
         draft.AutomaticReactions = AutomaticBox.IsChecked == true;
         draft.SystemPrompt = SystemPromptBox.Text.Trim();
         foreach (var entry in promptBoxes) draft.Prompts[entry.Key] = entry.Value.Text.Trim();
-        if (string.IsNullOrWhiteSpace(draft.ActiveProvider.Model) || string.IsNullOrWhiteSpace(draft.Language)
-            || string.IsNullOrWhiteSpace(draft.SystemPrompt) || draft.Prompts.Values.Any(string.IsNullOrWhiteSpace)
-            || draft.CharacterPrompts.Values.Any(string.IsNullOrWhiteSpace))
-        {
-            StatusText.Text = "Укажите модель, язык и заполните все промпты.";
-            return false;
-        }
-        if (draft.ActiveProvider.ApiKey.Any(c => c <= 32 || c > 126))
-        {
-            StatusText.Text = "API-ключ содержит недопустимые символы.";
-            return false;
-        }
-        if (draft.Provider == LlmProvider.Anthropic
-            && draft.ActiveProvider.WorkspaceId.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_' && c != '-'))
-        {
-            StatusText.Text = "Workspace ID содержит недопустимые символы.";
-            return false;
-        }
-        return true;
+        var error = model.Validate();
+        if (error == null) return true;
+        StatusText.Text = error;
+        return false;
     }
 
     private async void Test_Click(object sender, RoutedEventArgs e)
@@ -259,8 +241,7 @@ public partial class SettingsWindow : Window
         var snapshot = SettingsStore.Copy(draft);
         try
         {
-            var prompt = PromptLibrary.Build(snapshot, SpeechEvent.Greeting);
-            string text = await llm.GenerateAsync(snapshot, prompt.System, prompt.User, lifetime.Token);
+            string text = await model.TestAsync(snapshot, lifetime.Token);
             if (snapshot.Provider == draft.Provider && snapshot.ActiveProvider.ApiKey == KeyBox.Password.Trim())
             {
                 StatusText.Text = "Подключение работает: " + text;
@@ -286,13 +267,8 @@ public partial class SettingsWindow : Window
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         if (!ReadDraft()) return;
-        try
-        {
-            store.Save(draft);
-            SavedSettings = draft;
-            DialogResult = true;
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-        { StatusText.Text = "Не удалось сохранить настройки. Проверьте доступ к папке LocalAppData."; }
+        var error = model.Save();
+        if (error == null) DialogResult = true;
+        else StatusText.Text = error;
     }
 }

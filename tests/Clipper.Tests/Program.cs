@@ -12,7 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-internal static class Program
+internal static partial class Program
 {
     private static int passed;
 
@@ -21,6 +21,19 @@ internal static class Program
     {
         try
         {
+            if (args.Length == 2 && args[0] == "--voice-wav")
+            {
+                var voice = new VoskTranscriber(new VoiceModelStore());
+                if (!voice.Installed) throw new Exception("Install the Russian voice model first");
+                voice.PrepareAsync(CancellationToken.None).GetAwaiter().GetResult();
+                using var wav = new NAudio.Wave.WaveFileReader(args[1]);
+                if (wav.WaveFormat.SampleRate != 16000 || wav.WaveFormat.Channels != 1 || wav.WaveFormat.BitsPerSample != 16)
+                    throw new Exception("Expected mono PCM16 at 16 kHz");
+                using var audio = new MemoryStream();
+                wav.CopyTo(audio);
+                Console.WriteLine(voice.Recognize(audio.ToArray(), CancellationToken.None));
+                return 0;
+            }
             if (args.Contains("--check-claude")) return CheckLiveClaude().GetAwaiter().GetResult();
             ProviderContracts().GetAwaiter().GetResult();
             ClaudeWorkspaceRegression().GetAwaiter().GetResult();
@@ -28,6 +41,7 @@ internal static class Program
             WorkspaceAndBillingFailures().GetAwaiter().GetResult();
             ModelParameters().GetAwaiter().GetResult();
             FailureContracts().GetAwaiter().GetResult();
+            SessionChecks().GetAwaiter().GetResult();
             LocalReactions();
             PromptPrivacy();
             Characters(args.Contains("--render"));
@@ -37,6 +51,7 @@ internal static class Program
             SettingsPersistence();
             SettingsUi(args.Contains("--render"));
             ModelListUi();
+            RecoveryChecks();
             Console.WriteLine($"PASS: {passed} checks; no live API calls made.");
             return 0;
         }
@@ -49,8 +64,12 @@ internal static class Program
 
     private static void LocalReactions()
     {
-        var service = new AppReactionService();
-        foreach (var reaction in ReactionLibrary.AppReactions)
+        using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Data", "Reactions", "ru.json"));
+        var catalog = ReactionLibrary.Read(stream);
+        Check(catalog.AppReactions.Length >= 48, "Reaction rules published");
+        var forced = catalog with { AppReactions = catalog.AppReactions.Select(r => r with { Probability = 1 }).ToArray() };
+        var service = new AppReactionService(forced, new Random(42));
+        foreach (var reaction in forced.AppReactions)
         {
             var window = new ActiveWindowInfo
             {
@@ -58,16 +77,10 @@ internal static class Program
                 Title = reaction.TitleKeywords.FirstOrDefault() ?? "test",
                 ProcessPath = reaction.PathKeywords.FirstOrDefault() ?? ""
             };
-            var chance = reaction.Probability;
-            reaction.Probability = 1;
-            try
-            {
-                var cycle = Enumerable.Range(0, reaction.Phrases.Length)
-                    .Select(_ => service.TryGetReaction(window)).ToArray();
-                Check(cycle.Distinct().Count() == cycle.Length && cycle.All(p => reaction.Phrases.Contains(p))
-                    && service.TryGetReaction(window) != cycle[^1], $"Local phrase rotation for {reaction.Name}");
-            }
-            finally { reaction.Probability = chance; }
+            var cycle = Enumerable.Range(0, reaction.Phrases.Length)
+                .Select(_ => service.TryGetReaction(window)).ToArray();
+            Check(cycle.Distinct().Count() == cycle.Length && cycle.All(p => reaction.Phrases.Contains(p))
+                && service.TryGetReaction(window) != cycle[^1], $"Local phrase rotation for {reaction.Name}");
         }
         Check(service.TryGetReaction(new ActiveWindowInfo { ProcessName = "unrelated", Title = "YouTube" }) == null,
             "Site reactions require a browser");
@@ -367,24 +380,23 @@ internal static class Program
         using var client = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Response("""{"data":[{"id":"gpt-new"}]}"""))));
         var settings = Configured();
         settings.ActiveProvider.Model = "custom-choice";
-        var window = new SettingsWindow(settings, new SettingsStore(), new LlmService(client));
-        var method = typeof(SettingsWindow).GetMethod("RefreshModelsAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-        ((Task)method.Invoke(window, [CancellationToken.None])!).GetAwaiter().GetResult();
+        var window = CreateSettings(settings, client);
+        window.RefreshModelsAsync(CancellationToken.None).GetAwaiter().GetResult();
         var model = (ComboBox)window.FindName("ModelBox");
         Check(model.Items.Cast<string>().Contains("gpt-new") && ModelCatalog.For(LlmProvider.OpenAI).All(id => model.Items.Contains(id)),
             "UI adds remote models and retains every built-in model");
         Check(model.Text == "custom-choice", "Catalog refresh preserves custom model selection");
         window.Close();
         using var failingClient = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Response("{}", HttpStatusCode.Unauthorized))));
-        var failing = new SettingsWindow(Configured(), new SettingsStore(), new LlmService(failingClient));
-        ((Task)method.Invoke(failing, [CancellationToken.None])!).GetAwaiter().GetResult();
+        var failing = CreateSettings(Configured(), failingClient);
+        failing.RefreshModelsAsync(CancellationToken.None).GetAwaiter().GetResult();
         Check(((ComboBox)failing.FindName("ModelBox")).Items.Cast<string>().SequenceEqual(ModelCatalog.For(LlmProvider.OpenAI))
             && ((TextBlock)failing.FindName("ModelsStatusText")).Text.Contains("встроенный"), "Catalog failure keeps built-in fallback and explains the error");
         failing.Close();
         var pending = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var delayedClient = new HttpClient(new FakeHandler((_, _) => pending.Task));
-        var delayed = new SettingsWindow(Configured(), new SettingsStore(), new LlmService(delayedClient));
-        var oldRefresh = (Task)method.Invoke(delayed, [CancellationToken.None])!;
+        var delayed = CreateSettings(Configured(), delayedClient);
+        var oldRefresh = delayed.RefreshModelsAsync(CancellationToken.None);
         ((ComboBox)delayed.FindName("ProviderBox")).SelectedItem = LlmProvider.Gemini;
         pending.SetResult(Response("""{"data":[{"id":"gpt-old-request"}]}"""));
         oldRefresh.GetAwaiter().GetResult();
@@ -448,7 +460,7 @@ internal static class Program
     {
         using var client = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Response("{}"))));
         var original = Configured();
-        var window = new SettingsWindow(original, new SettingsStore(), new LlmService(client));
+        var window = CreateSettings(original, client);
         var provider = (ComboBox)window.FindName("ProviderBox");
         var key = (PasswordBox)window.FindName("KeyBox");
         var model = (ComboBox)window.FindName("ModelBox");
@@ -583,7 +595,7 @@ internal static class Program
     {
         using var client = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Response("{}"))));
         var original = Configured();
-        var window = new SettingsWindow(original, new SettingsStore(), new LlmService(client));
+        var window = CreateSettings(original, client);
         var character = (ComboBox)window.FindName("CharacterBox");
         var prompt = (TextBox)window.FindName("CharacterPromptBox");
         Check((string)character.SelectedValue == "default" && prompt.Text == CharacterPromptLibrary.For("default").Prompt,
@@ -607,16 +619,16 @@ internal static class Program
         int sleeps = 0, activity = 0;
         sleep.IdleReached += () => sleeps++;
         sleep.ActivityDetected += () => activity++;
-        var tick = typeof(SleepService).GetMethod("Timer_Tick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-        tick.Invoke(sleep, [null, EventArgs.Empty]);
-        tick.Invoke(sleep, [null, EventArgs.Empty]);
+
+        sleep.CheckIdle();
+        sleep.CheckIdle();
         Check(sleeps == 1, "Idle cycle fires sleep only once");
         idle = TimeSpan.Zero;
-        tick.Invoke(sleep, [null, EventArgs.Empty]);
-        tick.Invoke(sleep, [null, EventArgs.Empty]);
+        sleep.CheckIdle();
+        sleep.CheckIdle();
         Check(activity == 2, "Activity keeps checking character wake triggers until accepted");
         sleep.ResetIdleCycle();
-        tick.Invoke(sleep, [null, EventArgs.Empty]);
+        sleep.CheckIdle();
         Check(activity == 2, "Accepted wake resets the idle cycle");
     }
 
@@ -631,33 +643,22 @@ internal static class Program
             var store = new SettingsStore(path);
             var original = Configured();
             store.Save(original);
-            var client = new HttpClient(new FakeHandler((_, _) => throw new Exception("Hidden character must not call API")));
-            window = new MainWindow(store, client);
-            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var change = typeof(MainWindow).GetMethod("ChangeArchetypeAsync", flags)!;
-            var recent = (Queue<string>)typeof(MainWindow).GetField("recentLines", flags)!.GetValue(window)!;
+            using var client = new HttpClient(new FakeHandler((_, _) => throw new Exception("Hidden character must not call API")));
+            window = CreateMain(store, client, folder, ArchetypeService.Load);
             foreach (string id in CharacterPromptLibrary.All.Select(p => p.Id).OrderBy(id => id == "default"))
             {
-                using var pending = new CancellationTokenSource();
-                typeof(MainWindow).GetField("speechRequest", flags)!.SetValue(window, pending);
-                recent.Enqueue("Previous character's reply");
-                ((Task)change.Invoke(window, [id])!).GetAwaiter().GetResult();
+                window.ChangeArchetypeAsync(id).GetAwaiter().GetResult();
                 var saved = store.Load();
                 Check(saved.ArchetypeId == id && saved.ActiveProvider.ApiKey == original.ActiveProvider.ApiKey,
                     id + " menu switch persists character while preserving API credentials");
-                Check(pending.IsCancellationRequested && recent.Count == 0,
-                    id + " switch cancels old speech and clears old character history");
+                Check(saved.CharacterPrompts[id] == original.CharacterPrompts[id], id + " retains personality");
                 Check(((System.Windows.Controls.Image)window.FindName("ClippyImage")).Source != null,
                     id + " menu switch updates the real main-window sprite");
             }
         }
         finally
         {
-            if (window != null)
-            {
-                typeof(MainWindow).GetField("reallyExit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(window, true);
-                window.Close();
-            }
+            window?.Exit();
             if (File.Exists(path)) File.Delete(path);
             if (Directory.Exists(folder)) Directory.Delete(folder);
             SynchronizationContext.SetSynchronizationContext(originalContext);

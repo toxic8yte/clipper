@@ -17,6 +17,7 @@ namespace clipper.Services
             BitmapImage bitmap = new();
 
             bitmap.BeginInit();
+            bitmap.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
             bitmap.UriSource = new Uri(path, UriKind.Absolute);
             bitmap.EndInit();

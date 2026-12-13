@@ -22,6 +22,17 @@ foreach ($format in 'msi','exe') {
             if (!(Test-Path -LiteralPath $file)) { throw "Missing $file" }
         }
         if ((Get-ChildItem "$app/Archetypes/*.json").Count -ne 12) { throw 'Missing characters' }
+        $catalog = Get-Content "$app/Data/Reactions/ru.json" -Raw | ConvertFrom-Json
+        if ($catalog.AppReactions.Count -lt 48) { throw 'Missing reaction rules' }
+        $process = Start-Process -FilePath "$app/clipper.exe" -WindowStyle Hidden -PassThru
+        try {
+            if (!$process.WaitForInputIdle(15000) -or $process.WaitForExit(2500)) {
+                throw 'Installed Clipper did not start'
+            }
+        } finally {
+            # The close button minimizes to tray. This test owns the fresh runner's process.
+            if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+        }
     } finally {
         if ($format -eq 'msi') { Invoke-InstallerCheck msiexec.exe "/x `"$base.msi`" /qn /norestart" }
         else { Invoke-InstallerCheck "$base-setup.exe" '/uninstall /quiet /norestart' }

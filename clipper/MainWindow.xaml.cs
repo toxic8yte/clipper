@@ -1,7 +1,6 @@
 using clipper.Data;
 using clipper.Models;
 using clipper.Services;
-using System.Net.Http;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -17,55 +16,58 @@ public partial class MainWindow : Window
 {
     private readonly DispatcherTimer appWatcherTimer;
     private readonly DispatcherTimer speechTimer;
-    private readonly ArchetypeService archetypeService;
     private readonly CharacterSpriteService spriteService;
     private readonly CursorTrackingService cursorTrackingService;
     private readonly ClippyStateService stateService = new();
     private readonly TrayService trayService;
     private readonly BlinkService blinkService;
     private readonly SleepService sleepService = new();
-    private readonly ReactionCooldownService cooldownService = new();
-    private readonly SettingsStore settingsStore;
-    private readonly HttpClient httpClient;
-    private readonly LlmService llm;
-    private readonly AppReactionService local = new();
-    private LlmSettings settings;
+    private readonly StyleStore styles;
+    private readonly Personalization style;
+    private readonly WardrobeRenderer wardrobe;
+    private readonly CharacterSelection selection;
+    private readonly DialogueService dialogue;
+    private readonly ReactionCoordinator reactions;
+    private readonly ITextGenerator generator;
+    private readonly IModelSource models;
+    private readonly IMicrophone microphone;
+    private readonly ITranscriber recognizer;
+    private readonly ViewModels.MainViewModel model = new();
+    private LlmSettings settings => selection.Settings;
+    private ArchetypeService archetypeService => selection.Character;
     private SettingsWindow? settingsWindow;
-    private ActiveWindowInfo? lastExternalWindow;
-    private string lastWindowSignature = "";
-    private readonly Queue<string> recentLines = new();
-    private CancellationTokenSource? speechRequest;
-    private bool speechRequestAutomatic;
-    private DateTime lastRequestAt = DateTime.MinValue;
-    private DateTime lastAutomaticAt = DateTime.MinValue;
     private Point? pressPoint;
     private bool dragging;
     private bool reallyExit;
 
-    public MainWindow() : this(new SettingsStore(), new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })) { }
-
-    public MainWindow(SettingsStore settingsStore, HttpClient httpClient)
+    internal MainWindow(ISettingsStore store, StyleStore styles, ITextGenerator generator, IModelSource models,
+        IMicrophone microphone, ITranscriber recognizer, AppReactionService local, TimeProvider clock,
+        Func<ActiveWindowInfo> foreground, Func<string, ArchetypeDefinition> loadCharacter)
     {
-        this.settingsStore = settingsStore;
-        this.httpClient = httpClient;
         InitializeComponent();
-        settings = settingsStore.Load();
-        if (!settingsStore.HasSavedSettings && CharacterPromptLibrary.Contains(style.Character))
-            settings.ArchetypeId = style.Character;
-        style.Character = settings.ArchetypeId;
-        archetypeService = new ArchetypeService(settings.ArchetypeId);
-        llm = new LlmService(httpClient);
+        DataContext = model;
+        this.styles = styles;
+        this.generator = generator;
+        this.models = models;
+        this.microphone = microphone;
+        this.recognizer = recognizer;
+        style = styles.Load();
+        spriteService = new CharacterSpriteService(CharacterCanvas, EyesCanvas, ClippyImage);
+        wardrobe = new WardrobeRenderer(Wardrobe);
+        selection = new CharacterSelection(store, style, PrepareView, loadCharacter);
+        selection.Initialize();
+        ResizeCharacter(style.Scale);
+        dialogue = new DialogueService(selection, style, generator, local, clock);
+        dialogue.Status += SetStatus;
+        dialogue.Spoken += Say;
+        reactions = new ReactionCoordinator(local, clock, foreground);
         trayService = new TrayService();
         trayService.ShowRequested += ShowFromTray;
         trayService.SettingsRequested += OpenSettings;
         trayService.ExitRequested += ExitFromTray;
         sleepService.IdleReached += OnClippyFellAsleep;
         sleepService.ActivityDetected += OnUserActivityDetected;
-        spriteService = new CharacterSpriteService(CharacterCanvas, EyesCanvas, ClippyImage);
-        spriteService.SetSprites(archetypeService.Current.Sprites);
-        Dress();
-        ResizeCharacter(style.Scale);
-        blinkService = new BlinkService(spriteService.SetBlinking);
+        blinkService = new BlinkService(value => spriteService.SetBlinking(value && stateService.CanBlink));
         cursorTrackingService = new CursorTrackingService(CharacterCanvas, spriteService);
         appWatcherTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         appWatcherTimer.Tick += AppWatcherTimer_Tick;
@@ -73,7 +75,7 @@ public partial class MainWindow : Window
         speechTimer.Tick += (_, _) =>
         {
             speechTimer.Stop();
-            if (stateService.CurrentState == ClippyState.Speaking) stateService.SetIdle();
+            if (stateService.CurrentState == ClippyState.Speaking) stateService.TryTransition(ClippyState.Idle);
         };
     }
 
@@ -85,22 +87,22 @@ public partial class MainWindow : Window
         sleepService.Start();
         appWatcherTimer.Start();
         cursorTrackingService.Start();
-        if (settings.IsConfigured && archetypeService.CanSpeakAutomatically())
-            await GenerateSpeechAsync(SpeechEvent.Greeting, automatic: true);
-        else if (!settings.IsConfigured)
-        {
-            if (settingsStore.LoadError != null) SetStatus(settingsStore.LoadError);
-            if (archetypeService.CanSpeakAutomatically()) Say(style.Current().Speak(local.GetGenericPhrase()));
-        }
+        if (selection.Warning != null) SetStatus(selection.Warning);
+        else if (archetypeService.CanSpeakAutomatically())
+            await GenerateSpeechAsync(settings.IsConfigured ? SpeechEvent.Greeting : SpeechEvent.SaySomething, automatic: true);
+    }
+
+    private Action PrepareView(ArchetypeDefinition definition)
+    {
+        var draw = spriteService.PrepareSprites(definition.Sprites);
+        var dress = wardrobe.Prepare(definition.Id, style.Top, style.Head);
+        return () => { draw(); dress(); };
     }
 
     private void SetStatus(string text)
     {
-        StatusText.Text = text;
-        ThoughtCloud.Width = text.Length <= 12 ? 155 : 260;
-        ThoughtCloud.Height = text.Length <= 12 ? 84 : double.NaN;
+        model.Status = text;
         if (text.Length != 0) SpeechBubble.Visibility = Visibility.Collapsed;
-        StatusPanel.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ShowFromTray()
@@ -120,10 +122,9 @@ public partial class MainWindow : Window
 
     private void Say(string text)
     {
-        if (stateService.IsSleeping || !IsVisible) return;
-        stateService.SetSpeaking();
+        if (!IsVisible || !stateService.TryTransition(ClippyState.Speaking)) return;
         SetStatus("");
-        SpeechText.Text = text;
+        model.Speech = text;
         SpeechBubble.Visibility = Visibility.Visible;
         if (!style.Current().Quiet) AnimationService.React(ClippyTranslate);
         AnimationService.AnimateSpeechBubble(SpeechBubble);
@@ -131,77 +132,20 @@ public partial class MainWindow : Window
         speechTimer.Start();
     }
 
-    private async Task<bool> GenerateSpeechAsync(SpeechEvent speechEvent, bool automatic = false,
-        ActiveWindowInfo? window = null)
+    private Task<bool> GenerateSpeechAsync(SpeechEvent speechEvent, bool automatic = false, ActiveWindowInfo? window = null)
     {
-        if (reallyExit || !IsVisible || settingsWindow != null || stateService.IsSleeping) return false;
-        if (automatic && !archetypeService.CanSpeakAutomatically()) return false;
-        if (!settings.IsConfigured)
-        {
-            string? line = speechEvent switch
-            {
-                SpeechEvent.AppChanged when window != null => local.TryGetReaction(window),
-                SpeechEvent.WakeUp => "А? Я не спал.",
-                SpeechEvent.Greeting => $"Теперь я {archetypeService.Current.DisplayName}.",
-                _ => local.GetGenericPhrase()
-            };
-            if (string.IsNullOrWhiteSpace(line)) return false;
-            Say(style.Current().Speak(line, automatic || speechEvent == SpeechEvent.Greeting));
-            return true;
-        }
-        if (speechRequest != null)
-        {
-            if (automatic || !speechRequestAutomatic) return false;
-            // User actions take priority over background reactions, including waking up.
-            CancelSpeech();
-            lastRequestAt = DateTime.MinValue;
-        }
-        if (DateTime.UtcNow - lastRequestAt < TimeSpan.FromSeconds(2)) return false;
-        var request = new CancellationTokenSource();
-        speechRequest = request;
-        speechRequestAutomatic = automatic;
-        lastRequestAt = DateTime.UtcNow;
-        SetStatus("Думаю…");
-        var snapshot = SettingsStore.Copy(settings);
-        if (style.Current().Tone != Tone.Default)
-            snapshot.SystemPrompt += $"\nUse a {style.Current().Tone} conversational tone.";
-        var prompt = PromptLibrary.Build(snapshot, speechEvent, window?.ProcessName, window?.Title, recentLines);
-        try
-        {
-            string text = await llm.GenerateAsync(snapshot, prompt.System, prompt.User, request.Token);
-            if (request.IsCancellationRequested || speechRequest != request) return false;
-            Say(text);
-            recentLines.Enqueue(text);
-            while (recentLines.Count > 5) recentLines.Dequeue();
-            SetStatus("");
-            return true;
-        }
-        catch (OperationCanceledException) { return false; }
-        catch (LlmException ex)
-        {
-            if (speechRequest == request) SetStatus(ex.Message);
-            return false;
-        }
-        finally
-        {
-            if (speechRequest == request) speechRequest = null;
-            request.Dispose();
-        }
-    }
-
-    internal void CancelSpeech()
-    {
-        speechRequest?.Cancel();
-        speechRequest = null;
-        SetStatus("");
+        if (reallyExit || !IsVisible || settingsWindow != null || stateService.IsSleeping || chat != null
+            || (automatic && selection.RequiresRecovery))
+            return Task.FromResult(false);
+        return dialogue.SpeakAsync(speechEvent, automatic, window);
     }
 
     private void OnClippyFellAsleep()
     {
         if (settingsWindow != null || chat != null) return;
-        CancelSpeech();
+        dialogue.Cancel();
         speechTimer.Stop();
-        stateService.SetSleeping();
+        if (!stateService.TryTransition(ClippyState.Sleeping)) return;
         blinkService.Stop();
         spriteService.SetSleeping(true);
         SpeechBubble.Visibility = Visibility.Collapsed;
@@ -210,29 +154,29 @@ public partial class MainWindow : Window
     private async void OnUserActivityDetected()
     {
         if (!stateService.IsSleeping) return;
-        if (!archetypeService.CanWakeFor(ActiveWindowService.GetActiveWindow())) return;
+        if (!reactions.CanWake(archetypeService)) return;
         WakeCharacter();
         await GenerateSpeechAsync(SpeechEvent.WakeUp, automatic: true);
     }
 
     private void WakeCharacter()
     {
-        stateService.SetIdle();
+        if (!stateService.TryTransition(ClippyState.WakingUp)) return;
         sleepService.ResetIdleCycle();
         spriteService.SetSleeping(false);
+        stateService.TryTransition(ClippyState.Idle);
         blinkService.Start();
     }
 
     private void Window_Closed(object? sender, EventArgs e)
     {
-        CancelSpeech();
+        dialogue.Cancel();
         blinkService.Stop();
         appWatcherTimer.Stop();
         sleepService.Stop();
         speechTimer.Stop();
         cursorTrackingService.Stop();
         trayService.Dispose();
-        httpClient.Dispose();
     }
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -245,15 +189,21 @@ public partial class MainWindow : Window
     private void HideToTray()
     {
         chat?.Close();
-        CancelSpeech();
+        dialogue.Cancel();
         Hide();
+    }
+
+    internal void Exit()
+    {
+        reallyExit = true;
+        Close();
     }
 
     private void ExitFromTray()
     {
         reallyExit = true;
         settingsWindow?.Close();
-        CancelSpeech();
+        dialogue.Cancel();
         Application.Current.Shutdown();
     }
 
@@ -295,53 +245,27 @@ public partial class MainWindow : Window
     private async void AppWatcherTimer_Tick(object? sender, EventArgs e)
     {
         if (!IsVisible || settingsWindow != null || chat != null) return;
-        ActiveWindowInfo window = ActiveWindowService.GetActiveWindow();
-        if (ActiveWindowService.IsClipper(window) || string.IsNullOrWhiteSpace(window.ProcessName)) return;
-        lastExternalWindow = window;
-        if (!stateService.CanReact || !archetypeService.CanSpeakAutomatically()) return;
-        string signature = $"{window.ProcessId}|{window.Title}";
-        if (signature == lastWindowSignature) return;
-        lastWindowSignature = signature;
-        if (!settings.IsConfigured)
-        {
-            var delay = window.ProcessName.ToLowerInvariant() switch
-            {
-                "firefox" => 180, "devenv" or "unity" => 45, "telegram" => 60,
-                "qbittorrent" => 120, _ => 30
-            };
-            if (cooldownService.CanReact(window.ProcessName, style.Current().Delay(
-                    archetypeService.ApplyCooldown(TimeSpan.FromSeconds(delay)))) &&
-                await GenerateSpeechAsync(SpeechEvent.AppChanged, true, window))
-                cooldownService.MarkReacted(window.ProcessName);
-            return;
-        }
-        if (!settings.ShareWindowContext || !settings.AutomaticReactions) return;
-        var now = DateTime.UtcNow;
-        if (now - lastAutomaticAt < TimeSpan.FromSeconds(45)) return;
-        if (!cooldownService.CanReact(window.ProcessName, style.Current().Delay(archetypeService.ApplyCooldown(TimeSpan.FromMinutes(2))))) return;
-        // Limit attempts too, so a provider outage cannot create a request storm.
-        lastAutomaticAt = now;
-        cooldownService.MarkReacted(window.ProcessName);
-        await GenerateSpeechAsync(SpeechEvent.AppChanged, automatic: true, window: window);
+        if (selection.RequiresRecovery) return;
+        await reactions.PollAsync(stateService, archetypeService, style.Current(), settings,
+            window => GenerateSpeechAsync(SpeechEvent.AppChanged, true, window));
     }
 
     internal async void OpenSettings()
     {
         if (reallyExit) return;
         if (settingsWindow != null) { settingsWindow.Activate(); return; }
-        CancelSpeech();
+        dialogue.Cancel();
         if (stateService.IsSleeping) WakeCharacter();
         sleepService.Stop();
-        settingsWindow = new SettingsWindow(settings, settingsStore, llm);
+        settingsWindow = new SettingsWindow(new ViewModels.SettingsViewModel(settings, selection.Save, generator, models,
+            selection.RequiresRecovery));
         if (IsVisible) settingsWindow.Owner = (Window?)chat ?? this;
         bool saved = settingsWindow.ShowDialog() == true;
-        var updated = settingsWindow.SavedSettings;
         settingsWindow = null;
         if (reallyExit) return;
         sleepService.Start();
-        if (!saved || updated == null) return;
-        settings = updated;
-        ApplyArchetype(settings.ArchetypeId);
+        if (!saved) { if (selection.Warning != null) SetStatus(selection.Warning); return; }
+        OnCharacterChanged();
         if (chat == null) await GenerateSpeechAsync(SpeechEvent.Greeting, automatic: true);
     }
 
@@ -355,7 +279,7 @@ public partial class MainWindow : Window
         {
             if (!settings.IsConfigured)
             {
-                Say(lastExternalWindow is { } info ? $"{info.ProcessName}\n{info.Title}" : "Пока ничего не видел.");
+                Say(reactions.LastWindow is { } info ? $"{info.ProcessName}\n{info.Title}" : "Пока ничего не видел.");
                 return;
             }
             if (!settings.ShareWindowContext)
@@ -363,7 +287,7 @@ public partial class MainWindow : Window
                 SetStatus("Передача контекста выключена. Включите её в настройках LLM.");
                 return;
             }
-            await GenerateSpeechAsync(SpeechEvent.CurrentWindow, window: lastExternalWindow);
+            await GenerateSpeechAsync(SpeechEvent.CurrentWindow, window: reactions.LastWindow);
         };
         var settingsItem = new MenuItem { Header = "Настройки LLM и промпты…" };
         settingsItem.Click += (_, _) => OpenSettings();
@@ -400,43 +324,32 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
-    private void ApplyArchetype(string id)
+    private void OnCharacterChanged()
     {
-        CancelSpeech();
+        dialogue.Reset();
         speechTimer.Stop();
         blinkService.Stop();
-        archetypeService.Change(id);
-        style.Character = id;
-        spriteService.SetSprites(archetypeService.Current.Sprites);
-        Dress();
         ResizeCharacter(style.Scale);
         RefreshChat();
-        stateService.SetIdle();
-        sleepService.ResetIdleCycle();
+        if (stateService.IsSleeping) WakeCharacter();
+        else
+        {
+            stateService.TryTransition(ClippyState.Idle);
+            sleepService.ResetIdleCycle();
+            blinkService.Start();
+        }
         SpeechBubble.Visibility = Visibility.Collapsed;
-        recentLines.Clear();
-        cooldownService.ResetAll();
-        lastAutomaticAt = lastRequestAt = DateTime.MinValue;
-        lastWindowSignature = "";
-        blinkService.Start();
+        reactions.Reset();
     }
 
-    private Task ChangeArchetypeAsync(string id) => SelectCharacterAsync(id, greet: true);
+    internal Task ChangeArchetypeAsync(string id) => SelectCharacterAsync(id, greet: true);
 
     private async Task SelectCharacterAsync(string id, bool greet)
     {
-        if (settingsWindow != null || settings.ArchetypeId == id) return;
-        // Save a copy first so a persistence error leaves the active character untouched.
-        var next = SettingsStore.Copy(settings);
-        next.ArchetypeId = id;
-        try { settingsStore.Save(next); }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-        {
-            SetStatus("Не удалось сохранить выбранного персонажа.");
-            return;
-        }
-        settings = next;
-        ApplyArchetype(id);
+        if (settingsWindow != null || (settings.ArchetypeId == id && selection.Warning == null)) return;
+        var error = selection.Select(id);
+        if (error != null) { SetStatus(error); return; }
+        OnCharacterChanged();
         if (greet && chat == null) await GenerateSpeechAsync(SpeechEvent.Greeting);
     }
 }

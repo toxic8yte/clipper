@@ -1,4 +1,5 @@
 using clipper.Services;
+using clipper.ViewModels;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -11,26 +12,31 @@ namespace clipper;
 
 public partial class ChatWindow : Window
 {
-    private readonly MainWindow host;
-    private readonly List<string> history = [];
+    private readonly ChatViewModel model;
+    private readonly Action openSettings;
+    private readonly IMicrophone microphone;
+    private readonly ITranscriber recognizer;
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? recording;
-    private CancellationTokenSource? reply;
-    private bool transcribing;
+    private int conversation;
 
-    internal ChatWindow(MainWindow host)
+    internal ChatWindow(ChatViewModel model, Action openSettings, IMicrophone microphone, ITranscriber recognizer)
     {
-        this.host = host;
+        this.model = model;
+        this.openSettings = openSettings;
+        this.microphone = microphone;
+        this.recognizer = recognizer;
         InitializeComponent();
+        DataContext = model;
         Loaded += (_, _) => Input.Focus();
-        Closed += (_, _) => { lifetime.Cancel(); recording?.Cancel(); reply?.Cancel(); };
+        Closed += (_, _) => { lifetime.Cancel(); recording?.Cancel(); model.Dispose(); };
     }
 
     internal void Refresh(string name, Visual image, string? provider)
     {
         if (Character.Text != name)
         {
-            if (transcribing) { Close(); return; }
+            if (model.Transcribing) { Close(); return; }
             Input.Clear();
         }
         Reset();
@@ -40,30 +46,20 @@ public partial class ChatWindow : Window
         Provider.Text = provider ?? "Без подключения";
         Configure.Visibility = provider == null ? Visibility.Visible : Visibility.Collapsed;
         Hint.Text = provider == null ? "Для ответа нужен API-ключ. Диктовка работает локально." : "Enter — отправить · Shift+Enter — новая строка";
-        Ready();
-    }
-
-    private void Ready()
-    {
-        Send.IsEnabled = host.CanChat && !transcribing && reply == null;
-        Input.IsReadOnly = transcribing;
     }
 
     private void Reset()
     {
-        reply?.Cancel();
-        reply = null;
-        history.Clear();
+        conversation++;
+        model.Clear();
         Messages.Children.Clear();
-        Ready();
     }
 
-    private void ConfigureChat(object sender, RoutedEventArgs e) => host.OpenSettings();
+    private void ConfigureChat(object sender, RoutedEventArgs e) => openSettings();
     private void ClearChat(object sender, RoutedEventArgs e)
     {
-        host.CancelSpeech();
         Reset();
-        if (!transcribing) Hint.Text = "История очищена.";
+        if (!model.Transcribing) Hint.Text = "История очищена.";
     }
 
     private void Add(string text, bool mine)
@@ -91,49 +87,39 @@ public partial class ChatWindow : Window
     private async void Submit(object sender, RoutedEventArgs e)
     {
         var question = Input.Text.Trim();
-        if (question.Length == 0 || !Send.IsEnabled) return;
-        using var request = new CancellationTokenSource();
-        reply = request;
-        Ready();
+        if (question.Length == 0 || !model.CanSend) return;
+        int startedIn = conversation;
         Input.Clear();
         Add(question, true);
         Hint.Text = "Думаю…";
         try
         {
-            string answer = await host.AnswerAsync(history, question, request.Token);
-            if (request.IsCancellationRequested) return;
-            history.Add(question);
-            history.Add(answer);
-            if (history.Count > 12) history.RemoveRange(0, 2);
+            string answer = await model.SubmitAsync(question);
+            if (startedIn != conversation) return;
             Add(answer, false);
-            if (!transcribing) Hint.Text = "Enter — отправить · Shift+Enter — новая строка";
+            if (!model.Transcribing) Hint.Text = "Enter — отправить · Shift+Enter — новая строка";
         }
         catch (OperationCanceledException) { }
         catch (LlmException ex)
         {
-            if (request.IsCancellationRequested) return;
+            if (startedIn != conversation) return;
             Hint.Text = ex.Message;
             if (Input.Text.Length == 0) Input.Text = question;
             Messages.Children.RemoveAt(Messages.Children.Count - 1);
-        }
-        finally
-        {
-            if (reply == request) { reply = null; Ready(); }
         }
     }
 
     private async void Dictate(object sender, RoutedEventArgs e)
     {
         if (recording != null) { recording.Cancel(); return; }
-        if (transcribing) return;
+        if (model.Transcribing) return;
         var token = lifetime.Token;
-        transcribing = true;
-        Ready();
+        model.Transcribing = true;
         Mic.IsEnabled = false;
-        Hint.Text = Dictation.Installed ? "Подготовка микрофона…" : "Загрузка русской модели Vosk…";
+        Hint.Text = recognizer.Installed ? "Подготовка микрофона…" : "Загрузка русской модели Vosk…";
         try
         {
-            await Task.Run(() => Dictation.PrepareAsync(token), token);
+            await Task.Run(() => recognizer.PrepareAsync(token), token);
             token.ThrowIfCancellationRequested();
             using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(1));
             recording = stop;
@@ -142,12 +128,12 @@ public partial class ChatWindow : Window
             Mic.Background = Brushes.LightCoral;
             Mic.ToolTip = "Остановить запись";
             Hint.Text = "Слушаю до 60 секунд. Нажмите ещё раз для остановки.";
-            byte[] audio = await Dictation.RecordAsync(stop.Token);
+            byte[] audio = await microphone.RecordAsync(stop.Token);
             recording = null;
             token.ThrowIfCancellationRequested();
             Mic.IsEnabled = false;
             Hint.Text = "Распознаю речь…";
-            string text = await Task.Run(() => Dictation.Recognize(audio, token), token);
+            string text = await Task.Run(() => recognizer.Recognize(audio, token), token);
             if (token.IsCancellationRequested) return;
             Hint.Text = text.Length == 0 ? "Не расслышал. Попробуйте ещё раз." : "Проверьте текст и нажмите Enter.";
             if (text.Length != 0) Input.Text = (Input.Text.TrimEnd() + " " + text).TrimStart();
@@ -158,12 +144,11 @@ public partial class ChatWindow : Window
         finally
         {
             recording = null;
-            transcribing = false;
+            model.Transcribing = false;
             Mic.Content = "\uE720";
             Mic.ToolTip = "Начать диктовку на русском";
             Mic.Background = Brushes.White;
             Mic.IsEnabled = true;
-            Ready();
             Input.Focus();
         }
     }

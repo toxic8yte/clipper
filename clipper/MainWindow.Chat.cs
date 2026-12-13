@@ -1,5 +1,3 @@
-using clipper.Data;
-using clipper.Services;
 using System.Windows;
 using System.Windows.Input;
 using MenuItem = System.Windows.Controls.MenuItem;
@@ -10,7 +8,7 @@ public partial class MainWindow
 {
     private ChatWindow? chat;
     private static readonly int[] Sizes = [30, 40, 50, 60, 75, 90, 100, 125, 150];
-    internal bool CanChat => settings.IsConfigured;
+    private bool CanChat => settings.IsConfigured;
 
     private void ResizeCharacter(int percent)
     {
@@ -36,7 +34,7 @@ public partial class MainWindow
     {
         int index = Math.Clamp(Array.IndexOf(Sizes, style.Scale) + Math.Sign(e.Delta), 0, Sizes.Length - 1);
         ResizeCharacter(Sizes[index]);
-        style.Save();
+        SaveStyle();
         e.Handled = true;
     }
 
@@ -46,7 +44,7 @@ public partial class MainWindow
         foreach (var size in Sizes)
         {
             var item = new MenuItem { Header = $"{size}%", IsChecked = size == style.Scale };
-            item.Click += (_, _) => { ResizeCharacter(size); style.Save(); };
+            item.Click += (_, _) => { ResizeCharacter(size); SaveStyle(); };
             menu.Items.Add(item);
         }
         return menu;
@@ -58,9 +56,9 @@ public partial class MainWindow
     {
         if (chat == null)
         {
-            CancelSpeech();
+            dialogue.Cancel();
             if (stateService.IsSleeping) WakeCharacter();
-            chat = new ChatWindow(this) { Owner = this };
+            chat = new ChatWindow(new ViewModels.ChatViewModel(dialogue, () => CanChat), OpenSettings, microphone, recognizer) { Owner = this };
             chat.Closed += (_, _) => { chat = null; SetStatus(""); sleepService.ResetIdleCycle(); };
             RefreshChat();
             chat.Show();
@@ -71,29 +69,4 @@ public partial class MainWindow
 
     private void RefreshChat() => chat?.Refresh(archetypeService.Current.DisplayName,
         CharacterCanvas, CanChat ? settings.Provider.ToString() : null);
-
-    internal async Task<string> AnswerAsync(List<string> history, string question, CancellationToken token)
-    {
-        CancelSpeech();
-        if (stateService.IsSleeping) WakeCharacter();
-        SetStatus("Думаю…");
-        var snapshot = SettingsStore.Copy(settings);
-        var system = snapshot.SystemPrompt.Replace(
-            "Return only one fresh speech-bubble line: 1-2 short sentences, at most 180 characters.",
-            "Answer naturally and concisely in the chat. Use history for context.")
-            + "\n" + snapshot.CharacterPrompts[snapshot.ArchetypeId]
-            + $"\nLanguage: {snapshot.Language}. Tone: {style.Current().Tone}. Reply to the latest message in this chat.";
-        var user = System.Text.Json.JsonSerializer.Serialize(new {
-            history = history.Chunk(2).Select(pair => new { user = pair[0], assistant = pair[1] }),
-            message = question
-        });
-        try
-        {
-            var result = await llm.GenerateAsync(snapshot, system, user, token, chatMode: true);
-            token.ThrowIfCancellationRequested();
-            Say(LlmService.BubbleText(result));
-            return result;
-        }
-        finally { if (!token.IsCancellationRequested) SetStatus(""); }
-    }
 }

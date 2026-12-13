@@ -25,7 +25,7 @@ namespace clipper.Services
                 Interval = TimeSpan.FromSeconds(1)
             };
 
-            timer.Tick += Timer_Tick;
+            timer.Tick += (_, _) => CheckIdle();
         }
 
         public void Start()
@@ -38,7 +38,7 @@ namespace clipper.Services
             timer.Stop();
         }
 
-        private void Timer_Tick(object? sender, EventArgs e)
+        internal void CheckIdle()
         {
             TimeSpan idleTime = getIdleTime();
 

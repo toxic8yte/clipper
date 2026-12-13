@@ -34,7 +34,9 @@ namespace clipper.Services
 
         public bool CanTrackCursor => eyes.Count > 0 && !sleeping && !blinking;
 
-        public void SetSprites(ArchetypeSprites sprites)
+        public void SetSprites(ArchetypeSprites sprites) => PrepareSprites(sprites)();
+
+        internal Action PrepareSprites(ArchetypeSprites sprites)
         {
             // Загружаем всё до смены изображения, чтобы не оставить половину персонажа.
             var nextEyes = new List<EyeView>();
@@ -52,7 +54,7 @@ namespace clipper.Services
                 var sleep = layers.ProceduralLids ? null : ImageService.Load(layers.Sleep);
                 foreach (var placement in new[] { layers.Left, layers.Right })
                 {
-                    if (!double.IsFinite(placement.X) || !double.IsFinite(placement.Y) ||
+                    if (placement == null || !double.IsFinite(placement.X) || !double.IsFinite(placement.Y) ||
                         !double.IsFinite(placement.Width) || !double.IsFinite(placement.Height) ||
                         placement.X < 0 || placement.Y < 0 || placement.Width <= 0 || placement.Height <= 0 ||
                         placement.X + placement.Width > nextIdle.PixelWidth ||
@@ -78,19 +80,22 @@ namespace clipper.Services
                 nextSleep = ImageService.Load(sprites.Sleep);
             }
 
-            eyesCanvas.Children.Clear();
-            eyes.Clear();
-            eyes.AddRange(nextEyes);
-            foreach (var eye in eyes)
-                eyesCanvas.Children.Add(eye.Canvas);
-            baseImage.OpacityMask = nextMask;
-            idleImage = nextIdle;
-            blinkImage = nextBlink;
-            sleepImage = nextSleep;
-            characterCanvas.Width = nextIdle.PixelWidth;
-            characterCanvas.Height = nextIdle.PixelHeight;
-            sleeping = blinking = false;
-            Render();
+            return () =>
+            {
+                eyesCanvas.Children.Clear();
+                eyes.Clear();
+                eyes.AddRange(nextEyes);
+                foreach (var eye in eyes)
+                    eyesCanvas.Children.Add(eye.Canvas);
+                baseImage.OpacityMask = nextMask;
+                idleImage = nextIdle;
+                blinkImage = nextBlink;
+                sleepImage = nextSleep;
+                characterCanvas.Width = nextIdle.PixelWidth;
+                characterCanvas.Height = nextIdle.PixelHeight;
+                sleeping = blinking = false;
+                Render();
+            };
         }
 
         public void SetSleeping(bool value)
@@ -195,7 +200,7 @@ namespace clipper.Services
 
         private static BitmapSource Crop(BitmapSource source, SpriteCrop crop)
         {
-            if (crop.X < 0 || crop.Y < 0 || crop.Width <= 0 || crop.Height <= 0 ||
+            if (crop == null || crop.X < 0 || crop.Y < 0 || crop.Width <= 0 || crop.Height <= 0 ||
                 (long)crop.X + crop.Width > source.PixelWidth ||
                 (long)crop.Y + crop.Height > source.PixelHeight)
                 throw new InvalidDataException("Eye crop is outside its PNG.");

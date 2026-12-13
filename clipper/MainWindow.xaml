@@ -27,18 +27,18 @@
             <Border CornerRadius="23" Background="#FFF9DD" BorderBrush="#201D29" BorderThickness="2.5"
                     Padding="16,10" Margin="0,0,0,19" MinWidth="118" MaxWidth="260">
                 <Viewbox StretchDirection="DownOnly" MaxHeight="152">
-                    <TextBlock x:Name="SpeechText" MaxWidth="218" Foreground="#201D29" FontFamily="Comic Sans MS"
+                    <TextBlock x:Name="SpeechText" Text="{Binding Speech}" MaxWidth="218" Foreground="#201D29" FontFamily="Comic Sans MS"
                                FontSize="15" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center"/>
                 </Viewbox>
             </Border>
             <Path Data="M 0,0 Q 3,14 27,21 Q 18,11 21,0" Stroke="#201D29" Fill="#FFF9DD"
                   StrokeThickness="2.5" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,30,0"/>
         </Grid>
-        <StackPanel x:Name="StatusPanel" VerticalAlignment="Bottom" HorizontalAlignment="Center" Visibility="Collapsed" Margin="0,0,0,5">
-            <Grid x:Name="ThoughtCloud" Width="155" MinHeight="81" MaxHeight="190">
+        <StackPanel x:Name="StatusPanel" VerticalAlignment="Bottom" HorizontalAlignment="Center" Visibility="{Binding StatusVisibility}" Margin="0,0,0,5">
+            <Grid x:Name="ThoughtCloud" Width="{Binding CloudWidth}" Height="{Binding CloudHeight}" MinHeight="81" MaxHeight="190">
                 <Path Fill="#FFFEFA" Stroke="#242033" StrokeThickness="2" Stretch="Fill"
                       Data="M16,57 C-5,56 -4,26 12,25 C9,9 30,3 42,10 C51,-3 76,-3 84,9 C101,0 123,9 121,23 C142,28 138,54 121,55 C113,70 96,68 88,64 C75,76 51,71 46,65 C30,73 19,67 16,57Z"/>
-                <TextBlock x:Name="StatusText" Margin="24,18" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" FontFamily="Comic Sans MS" FontSize="14"
+                <TextBlock x:Name="StatusText" Text="{Binding Status}" Margin="24,18" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" FontFamily="Comic Sans MS" FontSize="14"
                            FontWeight="Bold" Foreground="#272139" TextAlignment="Center"/>
             </Grid>
             <Ellipse Width="14" Height="12" Fill="White" Stroke="#242033" StrokeThickness="2" Margin="0,0,28,2"/>

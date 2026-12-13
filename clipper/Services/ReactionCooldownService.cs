@@ -1,11 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace clipper.Services
 {
-    public class ReactionCooldownService
+    internal sealed class ReactionCooldownService(TimeProvider clock)
     {
-        private readonly Dictionary<string, DateTime> lastReactionTimes = new();
+        private readonly Dictionary<string, DateTimeOffset> lastReactionTimes = new(StringComparer.OrdinalIgnoreCase);
 
         private readonly TimeSpan defaultCooldown =
             TimeSpan.FromSeconds(30);
@@ -17,15 +17,15 @@ namespace clipper.Services
 
         public bool CanReact(string key, TimeSpan cooldown)
         {
-            if (!lastReactionTimes.TryGetValue(key, out DateTime lastTime))
+            if (!lastReactionTimes.TryGetValue(key, out DateTimeOffset lastTime))
                 return true;
 
-            return DateTime.Now - lastTime >= cooldown;
+            return clock.GetUtcNow() - lastTime >= cooldown;
         }
 
         public void MarkReacted(string key)
         {
-            lastReactionTimes[key] = DateTime.Now;
+            lastReactionTimes[key] = clock.GetUtcNow();
         }
 
         public void Reset(string key)
