@@ -41,3 +41,5 @@ header{height:68px}nav,footer{font-size:14px;gap:12px}strong{font-size:24px}svg{
 .cast,#start,article{padding:18px}.label{gap:14px}small{font-size:12px;white-space:nowrap}#choices{grid-template-columns:repeat(4,1fr)}
 ol{padding-left:20px}li{margin-bottom:8px}}
 @media(max-width:390px){.intro small{letter-spacing:0;font-size:10px;white-space:normal}.intro{min-width:0}.download{font-size:16px;gap:8px}footer{font-size:12px}}
+.update{padding:24px 3% 0;max-width:860px;overflow-wrap:anywhere}
+.update h2{margin-top:12px}.update p{margin:12px 0}.update a{text-decoration:underline}

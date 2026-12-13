@@ -9,11 +9,11 @@
 <nav><a href="#start">Как запустить</a><a href="https://github.com/toxic8yte/clipper">GitHub ↗</a></nav></header>
 <main>
 <section class="hero">
-<div class="intro"><small>WINDOWS 10 / 11 &nbsp; • &nbsp; x64 &nbsp; / &nbsp; v0.2.1</small>
+<div class="intro"><small>WINDOWS 10 / 11 &nbsp; • &nbsp; x64 &nbsp; / &nbsp; v0.3.0</small>
 <h1>Скрепыш</h1>
 <p>Сосед по рабочему столу. Следит глазами за курсором, комментирует происходящее и болтает с тобой в чате.</p>
-<a class="download" href="https://github.com/toxic8yte/clipper/releases/download/v0.2.1/clipper-0.2.1-win-x64-setup.exe"><span>↓</span> Скачать для Windows</a>
-<div class="note">EXE · <a href="https://github.com/toxic8yte/clipper/releases/download/v0.2.1/clipper-0.2.1-win-x64.msi">Установщик MSI</a> · <a href="https://github.com/toxic8yte/clipper/releases/download/v0.2.1/clipper-0.2.1-win-x64.zip">ZIP без установки</a></div></div>
+<a class="download" href="https://github.com/toxic8yte/clipper/releases/download/v0.3.0/clipper-0.3.0-win-x64-setup.exe"><span>↓</span> Скачать для Windows</a>
+<div class="note">EXE · <a href="https://github.com/toxic8yte/clipper/releases/download/v0.3.0/clipper-0.3.0-win-x64.msi">Установщик MSI</a> · <a href="https://github.com/toxic8yte/clipper/releases/download/v0.3.0/clipper-0.3.0-win-x64.zip">ZIP без установки</a></div></div>
 <div class="stage">
 <div class="sun"></div><b class="spark">✦</b><b class="spark two">✦</b>
 <button id="actor" aria-label="Следующий персонаж"><img id="portrait" src="img/default.png" alt="Скрепыш" width="480" height="480"></button>
@@ -24,9 +24,13 @@
 <div id="choices"></div></section>
 <section class="features">
 <article><small>01 / ОБРАЗ</small><h2>Наушники или шляпа?</h2><p>Примерь Скрепышу неоновую куртку или гавайскую рубашку. Каждому герою можно задать свой характер и ритм реакций.</p></article>
-<article><small>02 / ДИАЛОГ</small><h2>Слово за слово</h2><p>Нажми на реплику, чтобы открыть чат. Подключи OpenAI, Claude или Gemini. Без ключа доступны локальные реакции. В этой версии добавили 136 фраз для приложений и сайтов.</p></article>
+<article><small>02 / ДИАЛОГ</small><h2>Слово за слово</h2><p>Нажми на реплику, чтобы открыть чат. Подключи OpenAI, Claude или Gemini. Без ключа доступны локальные реакции. В словаре 194 реплики для приложений и сайтов. Добавляй свои без пересборки.</p></article>
 <article><small>03 / ДИКТОВКА</small><h2>Можно и голосом</h2><p>Нажми микрофон и говори по-русски. Речь распознаётся на компьютере. В EXE и MSI модель уже есть, ZIP загрузит её при первой диктовке. Проверь текст и нажми Enter.</p></article>
 </section>
+<section class="update"><small>ОБНОВЛЕНИЕ / 0.3.0</small>
+<h2>Скрепыш научился подстраховываться</h2>
+<p>Если картинка героя пропала, при запуске его подменит другой. Если настройки не читаются, Скрепыш предупредит и сохранит исходный файл при замене. А в <code>Data/Reactions/ru.json</code> теперь можно дописать свои шутки.</p>
+<a href="https://github.com/toxic8yte/clipper/releases/tag/v0.3.0">Все изменения ↗</a></section>
 <section id="start"><h2>Как запустить</h2><ol><li>Выбери EXE или MSI, установи и открой Clipper через «Пуск». Для ZIP распакуй папку и запусти <b>clipper.exe</b>.</li><li>Перетащи героя мышью. Колёсиком меняй размер от 30 до 150 %.</li><li>Правой кнопкой открой меню персонажей, чата и настроек ИИ.</li></ol>
 <details><summary>Что уходит провайдеру ИИ?</summary><p>В чате отправляется текст сообщения с настройками персонажа и до шести предыдущих пар реплик. Аудио остаётся на компьютере. Передача названия приложения и заголовка окна для реакций выключена по умолчанию. Запросы оплачиваются по тарифам провайдера.</p></details></section>
 </main><footer><a href="https://github.com/toxic8yte/clipper/releases">Все версии</a><a href="https://github.com/toxic8yte/clipper/issues">Сообщить об ошибке ↗</a></footer>
