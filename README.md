@@ -1,6 +1,6 @@
 # Скрепыш • Clipper
 
-[Скачать для Windows x64](https://github.com/toxic8yte/clipper/releases/download/v0.3.0/clipper-0.3.0-win-x64-setup.exe) · [Выбрать персонажа на сайте](https://toxic8yte.github.io/clipper/) · [Все выпуски](https://github.com/toxic8yte/clipper/releases) · [English guide](README.en.md)
+[Скачать для Windows x64](https://github.com/toxic8yte/clipper/releases/download/v0.4.0/clipper-0.4.0-win-x64-setup.exe) · [Выбрать персонажа на сайте](https://toxic8yte.github.io/clipper/) · [Все выпуски](https://github.com/toxic8yte/clipper/releases) · [English guide](README.en.md)
 
 Анимированный компаньон для рабочего стола Windows 10 и 11. Следит глазами за курсором, моргает, засыпает и реагирует на приложения. Без ключа работает с готовыми русскими репликами. С ключом можно вести диалог с выбранным персонажем.
 
@@ -12,17 +12,21 @@
 
 | Скачать | Запуск |
 | --- | --- |
-| [EXE](https://github.com/toxic8yte/clipper/releases/download/v0.3.0/clipper-0.3.0-win-x64-setup.exe) | Пройдите мастер установки. Откройте Clipper через «Пуск» |
-| [MSI](https://github.com/toxic8yte/clipper/releases/download/v0.3.0/clipper-0.3.0-win-x64.msi) | Тот же комплект для Windows Installer. Для тихой установки используйте msiexec /i clipper-0.3.0-win-x64.msi /qn |
-| [ZIP](https://github.com/toxic8yte/clipper/releases/download/v0.3.0/clipper-0.3.0-win-x64.zip) | Распакуйте целиком и запустите **clipper.exe** рядом с Assets, Archetypes и Data |
+| [EXE](https://github.com/toxic8yte/clipper/releases/download/v0.4.0/clipper-0.4.0-win-x64-setup.exe) | Пройдите мастер установки. Откройте Clipper через «Пуск» |
+| [MSI](https://github.com/toxic8yte/clipper/releases/download/v0.4.0/clipper-0.4.0-win-x64.msi) | Тот же комплект для Windows Installer. Для тихой установки используйте msiexec /i clipper-0.4.0-win-x64.msi /qn |
+| [ZIP](https://github.com/toxic8yte/clipper/releases/download/v0.4.0/clipper-0.4.0-win-x64.zip) | Распакуйте целиком и запустите **clipper.exe** рядом с Assets, Archetypes и Data |
 
-.NET включён во все три варианта. Установщики добавляют русскую модель Vosk и ярлык текущему пользователю. Удаление доступно через параметры Windows. Файлы без цифровой подписи. Сверьте результат команды PowerShell **Get-FileHash** с соответствующим файлом SHA256SUMS в [релизе](https://github.com/toxic8yte/clipper/releases/tag/v0.3.0).
+.NET включён во все три варианта. Установщики добавляют русскую модель Vosk и ярлык текущему пользователю. Удаление доступно через параметры Windows. Установщики без подписи Windows Authenticode. Сверьте результат команды PowerShell **Get-FileHash** с соответствующим файлом SHA256SUMS в [релизе](https://github.com/toxic8yte/clipper/releases/tag/v0.4.0).
 
-## Что нового в 0.3.0
+## Что нового в 0.4.0
 
-- Персонаж переключается только после загрузки изображений. Если при запуске недоступен сохранённый образ, Скрепыш временно выберет доступный. Восстановите папки **Assets** и **Archetypes** из дистрибутива и перезапустите приложение.
-- Если Clipper не прочитал настройки ИИ, приветствие больше не скрывает предупреждение. Меню не перезапишет файл. В окне настроек «Отмена» оставит всё как есть. При явном сохранении новые параметры заменят старые, а исходный файл останется рядом как `settings.dat.<идентификатор>.bak`. Резервная копия не восстанавливает повреждённые ключи.
-- Состояния сна и пробуждения проверяются при каждом переходе. После смены героя и очистки чата запоздалый ответ больше не попадёт в переписку.
+- **Автообновление.** Скрепыш проверяет стабильные выпуски на GitHub раз в сутки, даже без ключа ИИ. По правому клику откройте **Обновления и журналы**, чтобы проверить версию вручную или снять галочку **Проверять раз в сутки**. Выбор сохраняется в `%LOCALAPPDATA%\Clipper\updates.json`.
+- **Установка.** Нажмите на уведомление и подтвердите загрузку. Скрепыш проверит размер и SHA-256 по данным GitHub. Для EXE и MSI сохранит копию словаря в `%LOCALAPPDATA%\Clipper\Backups`, запустит установщик и закроется. Для переносной версии откроет папку с ZIP. Распакуйте его в новую папку. С версии 0.3.0 обновитесь вручную.
+- **Локальный журнал.** В том же меню есть команда **Открыть папку журналов**. В `%LOCALAPPDATA%\Clipper\Logs` хранятся только метки времени UTC и коды событий. Журнал и две предыдущие копии занимают до 512 КиБ каждая. Ключи, реплики, заголовки окон и звук туда не записываются.
+- **Восстановление.** При повреждении модели Vosk Скрепыш заново загружает и проверяет её перед заменой. При первом изменении повреждённого стиля сохраняет оригинал рядом с `style.json` в файле `.bak`. Если провайдер больше недоступен, выберите его заново в настройках. Передача контекста отключается.
+- **Смена героя.** Старый заголовок окна сбрасывается, задержки между запросами сохраняются.
+
+Проверить происхождение EXE можно через [GitHub CLI](https://cli.github.com/) командой `gh attestation verify clipper-0.4.0-win-x64-setup.exe -R toxic8yte/clipper`. Для MSI или ZIP подставьте имя соответствующего файла.
 
 [Полный список изменений и результаты аудита архитектуры](clipper/RELEASE.md)
 
@@ -98,6 +102,8 @@ dotnet run --project tests/Clipper.Tests -c Release --no-build
 
 Для расширенного прогона с отрисовкой персонажей и настроек добавьте `-- --render` к команде запуска тестов. При установленной русской модели Vosk командой `dotnet run --project tests/Clipper.Tests -c Release -- --voice-wav test.wav` можно проверить локальную расшифровку WAV (PCM 16 бит, моно, 16 кГц) без включения микрофона.
 
-Архив, установщики и контрольные суммы появятся в `clipper/artifacts`. [GitHub Actions](https://github.com/toxic8yte/clipper/actions) запускает автономные тесты и сборку. При отправке тега вида `v0.3.0`, совпадающего с версией проекта, публикуется GitHub Release. Изменения в `site/` на ветке master публикуются через GitHub Pages.
+Для проверки восстановления модели после сборки установщиков запустите `dotnet run --project tests/Clipper.Tests -c Release --no-build -- --voice-archive clipper/artifacts/vosk-model-small-ru-0.22.zip`. Тест работает во временной папке.
+
+Архив, установщики и контрольные суммы появятся в `clipper/artifacts`. [GitHub Actions](https://github.com/toxic8yte/clipper/actions) запускает автономные тесты и сборку. При отправке тега вида `v0.4.0`, совпадающего с версией проекта, публикуется GitHub Release. Изменения в `site/` на ветке master публикуются через GitHub Pages.
 
 ИИ-интеграция и тесты провайдеров основаны на [DNAshx/clipper](https://github.com/DNAshx/clipper). Диктовка использует [Vosk](https://github.com/alphacep/vosk-api) и [NAudio](https://github.com/naudio/NAudio).

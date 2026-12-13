@@ -8,7 +8,15 @@ LLM integration contributed by [DNAshx/clipper](https://github.com/DNAshx/clippe
 
 Install from [GitHub Releases](https://github.com/toxic8yte/clipper/releases/latest). Choose either EXE or MSI for a per-user installation with offline Russian dictation. Both include .NET and add a Start menu shortcut. The unsigned installers ship with SHA-256 checksums. The portable ZIP is also available.
 
-## Version 0.3.0
+## Version 0.4.0
+
+Clipper checks GitHub Releases for a stable update once a day, even without an AI key. Right-click **Обновления и журналы** or use the tray to check manually or disable **Проверять раз в сутки**. Your choice is saved in `%LOCALAPPDATA%\Clipper\updates.json`. Upgrade from 0.3.0 manually using the same installer type.
+
+After you confirm, Clipper checks the download size and SHA-256 against GitHub release metadata. Installed copies back up the local dictionary to `%LOCALAPPDATA%\Clipper\Backups`, start the matching EXE or MSI and close. Portable copies open the folder containing the verified ZIP. Extract it into a new directory. You can verify build provenance separately with `gh attestation verify clipper-0.4.0-win-x64-setup.exe -R toxic8yte/clipper`.
+
+Local diagnostics in `%LOCALAPPDATA%\Clipper\Logs` contain UTC timestamps and event codes only. Each of the three files is capped at 512 KiB. No messages, window titles, audio or credentials are recorded. The Vosk model is checked before use and repaired if damaged. Saving over an unreadable style file preserves a backup. When a provider is missing, choose a provider again and opt back into window sharing. Switching characters now clears the last captured title and preserves request cooldowns.
+
+## Recovery and local reactions
 
 Character changes validate artwork before saving. If a saved character is unavailable, Clipper tries an available character without overwriting the selection. If Windows cannot read the encrypted settings file, character changes from the menu are blocked. Explicitly saving from the settings dialog preserves the old bytes as a sibling `.bak` file.
 
@@ -36,7 +44,7 @@ Edit `Data/Reactions/ru.json` beside the executable and restart to customize the
 - Windows 10 or Windows 11.
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build from source.
 - For AI dialogue only, an API key and API access/quota for at least one supported provider.
-- Internet access for AI requests and the first dictation model download in the portable version.
+- Internet access for AI requests, update checks, downloading a missing or damaged voice model and the first dictation setup in the portable version.
 
 The settings and context menus currently use Russian labels. The speech language is configurable independently.
 
