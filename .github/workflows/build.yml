@@ -29,21 +29,6 @@ jobs:
           ./clipper/publish-installers.ps1
       - name: Verify offline voice model repair
         run: dotnet run --project tests/Clipper.Tests -c Release --no-build -- --voice-archive clipper/artifacts/vosk-model-small-ru-0.22.zip
-      - name: Verify pinned 0.3.0 installers
-        timeout-minutes: 5
-        run: ./clipper/test-installers.ps1 -Format download
-      - name: Clean MSI installation, launch and removal
-        timeout-minutes: 5
-        run: ./clipper/test-installers.ps1 -Format msi
-      - name: Clean EXE installation, launch and removal
-        timeout-minutes: 5
-        run: ./clipper/test-installers.ps1 -Format exe
-      - name: Upgrade MSI from 0.3.0, launch and remove
-        timeout-minutes: 6
-        run: ./clipper/test-installers.ps1 -Format msi -Upgrade
-      - name: Upgrade EXE from 0.3.0, launch and remove
-        timeout-minutes: 6
-        run: ./clipper/test-installers.ps1 -Format exe -Upgrade
       - uses: actions/upload-artifact@v4
         with:
           name: ClipperAI-win-x64
@@ -55,9 +40,41 @@ jobs:
             clipper/artifacts/*-setup.exe
             clipper/artifacts/SHA256SUMS-*.txt
 
+  install:
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [msi, exe]
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClipperAI-win-x64
+          path: clipper/artifacts
+      - name: Verify package hashes and fetch the pinned 0.3.0 installer
+        timeout-minutes: 4
+        run: ./clipper/test-installers.ps1 -Format ${{ matrix.format }} -Phase download
+      - name: Clean installation
+        run: ./clipper/test-installers.ps1 -Format ${{ matrix.format }} -Phase install
+      - name: Check installed files, settings and startup
+        run: ./clipper/test-installers.ps1 -Format ${{ matrix.format }} -Phase check
+      - name: Uninstall
+        run: ./clipper/test-installers.ps1 -Format ${{ matrix.format }} -Phase remove
+      - name: Install 0.3.0
+        run: ./clipper/test-installers.ps1 -Format ${{ matrix.format }} -Phase previous
+      - name: Upgrade from 0.3.0
+        run: ./clipper/test-installers.ps1 -Format ${{ matrix.format }} -Phase upgrade
+      - name: Check upgraded files, settings and startup
+        run: ./clipper/test-installers.ps1 -Format ${{ matrix.format }} -Phase check
+      - name: Remove upgraded app
+        run: ./clipper/test-installers.ps1 -Format ${{ matrix.format }} -Phase remove
+
   release:
     if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
-    needs: windows
+    needs: [windows, install]
     runs-on: ubuntu-latest
     permissions:
       contents: write
