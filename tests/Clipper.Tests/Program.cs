@@ -15,6 +15,12 @@ using System.Windows.Media.Imaging;
 internal static partial class Program
 {
     private static int passed;
+    private static readonly ModelCatalog Catalog = CreateCatalog();
+    private static ModelCatalog CreateCatalog()
+    {
+        using var client = new HttpClient(new FakeHandler((_, _) => throw new Exception("Unexpected API call")));
+        return BuiltInProviders.Create(client).Catalog;
+    }
 
     [STAThread]
     private static int Main(string[] args)
@@ -42,6 +48,8 @@ internal static partial class Program
             ModelParameters().GetAwaiter().GetResult();
             FailureContracts().GetAwaiter().GetResult();
             SessionChecks().GetAwaiter().GetResult();
+            ReleaseChecks(args).GetAwaiter().GetResult();
+            LayerChecks().GetAwaiter().GetResult();
             LocalReactions();
             PromptPrivacy();
             Characters(args.Contains("--render"));
@@ -52,6 +60,7 @@ internal static partial class Program
             SettingsUi(args.Contains("--render"));
             ModelListUi();
             RecoveryChecks();
+            SettingsSaveUi();
             Console.WriteLine($"PASS: {passed} checks; no live API calls made.");
             return 0;
         }
@@ -65,7 +74,7 @@ internal static partial class Program
     private static void LocalReactions()
     {
         using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Data", "Reactions", "ru.json"));
-        var catalog = ReactionLibrary.Read(stream);
+        var catalog = ReactionFiles.Read(stream);
         Check(catalog.AppReactions.Length >= 48, "Reaction rules published");
         var forced = catalog with { AppReactions = catalog.AppReactions.Select(r => r with { Probability = 1 }).ToArray() };
         var service = new AppReactionService(forced, new Random(42));
@@ -97,12 +106,12 @@ internal static partial class Program
     // makes one short generation request. Credentials and generated content are never logged.
     private static async Task<int> CheckLiveClaude()
     {
-        var store = new SettingsStore();
+        var store = new SettingsStore(Catalog);
         var settings = store.Load();
         if (store.LoadError != null) { Console.WriteLine(store.LoadError); return 1; }
-        settings.Provider = LlmProvider.Anthropic;
+        settings.Provider = "Anthropic";
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
-        var service = new LlmService(client);
+        var service = BuiltInProviders.Create(client);
         try
         {
             var models = await service.ListModelsAsync(settings);
@@ -115,16 +124,17 @@ internal static partial class Program
         catch (LlmException ex) { Console.WriteLine(ex.Message); return 1; }
     }
 
-    private static LlmSettings Configured(LlmProvider provider = LlmProvider.OpenAI)
+    private static LlmSettings Configured(string provider = "OpenAI")
     {
-        var settings = new LlmSettings { Provider = provider };
+        var settings = Catalog.CreateSettings();
+        settings.Provider = provider;
         settings.ActiveProvider.ApiKey = "test-secret-never-real";
         return settings;
     }
 
     private static async Task ProviderContracts()
     {
-        foreach (var provider in Enum.GetValues<LlmProvider>())
+        foreach (var provider in new[] { "OpenAI", "Anthropic", "Gemini" })
         {
             var handler = new FakeHandler(async (request, token) =>
             {
@@ -133,7 +143,7 @@ internal static partial class Program
                 string reply;
                 switch (provider)
                 {
-                    case LlmProvider.OpenAI:
+                    case "OpenAI":
                         Check(request.RequestUri!.AbsoluteUri == "https://api.openai.com/v1/responses", "OpenAI endpoint");
                         Check(request.Headers.Authorization?.Parameter == "test-secret-never-real", "OpenAI bearer authentication");
                         Check(!root.GetProperty("store").GetBoolean(), "OpenAI storage disabled");
@@ -142,7 +152,7 @@ internal static partial class Program
                             && root.GetProperty("input").GetString() == "event-test", "OpenAI prompts");
                         reply = """{"output":[{"type":"reasoning","summary":[]},{"type":"message","content":[{"type":"output_text","text":"Hello paperclip"}]}]}""";
                         break;
-                    case LlmProvider.Anthropic:
+                    case "Anthropic":
                         Check(request.RequestUri!.Host == "api.anthropic.com", "Anthropic endpoint");
                         Check(request.Headers.GetValues("x-api-key").Single() == "test-secret-never-real"
                             && request.Headers.GetValues("anthropic-version").Single() == "2023-06-01", "Anthropic authentication/version");
@@ -162,7 +172,7 @@ internal static partial class Program
                 return Response(reply);
             });
             using var client = new HttpClient(handler);
-            Check(await new LlmService(client).GenerateAsync(Configured(provider), "system-test", "event-test") == "Hello paperclip",
+            Check(await BuiltInProviders.Create(client).GenerateAsync(Configured(provider), "system-test", "event-test") == "Hello paperclip",
                 provider + " extracts only speech text");
         }
     }
@@ -175,7 +185,7 @@ internal static partial class Program
             using var client = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Response("secret-provider-error", status))));
             try
             {
-                await new LlmService(client).GenerateAsync(Configured(), "s", "u");
+                await BuiltInProviders.Create(client).GenerateAsync(Configured(), "s", "u");
                 throw new Exception("Expected provider error");
             }
             catch (LlmException ex) { Check(!ex.Message.Contains("secret-provider-error"), $"HTTP {(int)status}: sanitized error"); }
@@ -185,7 +195,7 @@ internal static partial class Program
             using var client = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Response(payload))));
             try
             {
-                await new LlmService(client).GenerateAsync(Configured(), "s", "u");
+                await BuiltInProviders.Create(client).GenerateAsync(Configured(), "s", "u");
                 throw new Exception("Expected invalid response error");
             }
             catch (LlmException) { Check(true, "Invalid/empty provider response handled"); }
@@ -198,21 +208,21 @@ internal static partial class Program
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
         try
         {
-            await new LlmService(cancelledClient).GenerateAsync(Configured(), "s", "u", cancel.Token);
+            await BuiltInProviders.Create(cancelledClient).GenerateAsync(Configured(), "s", "u", cancel.Token);
             throw new Exception("Expected cancellation");
         }
         catch (OperationCanceledException) { Check(true, "Cancellation propagates"); }
         using var missingClient = new HttpClient(new FakeHandler((_, _) => throw new Exception("Must not call API")));
         try
         {
-            await new LlmService(missingClient).GenerateAsync(new(), "s", "u");
+            await BuiltInProviders.Create(missingClient).GenerateAsync(new(), "s", "u");
             throw new Exception("Expected missing key error");
         }
         catch (LlmException) { Check(true, "Missing key makes no network request"); }
         string longText = new('a', 300);
         string longReply = JsonSerializer.Serialize(new { content = new[] { new { type = "text", text = longText } } });
         using var longClient = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Response(longReply))));
-        Check((await new LlmService(longClient).GenerateAsync(Configured(LlmProvider.Anthropic), "s", "u")).Length <= 180,
+        Check((await BuiltInProviders.Create(longClient).GenerateAsync(Configured("Anthropic"), "s", "u")).Length <= 180,
             "Speech bubble length bounded");
     }
 
@@ -229,21 +239,21 @@ internal static partial class Program
             Check(request.Headers.GetValues("anthropic-workspace-id").Single() == "wrkspc_test", "Claude uses the only available workspace");
             return Task.FromResult(Response("""{"content":[{"type":"text","text":"Hello paperclip"}]}"""));
         }));
-        string text = await new LlmService(client).GenerateAsync(Configured(LlmProvider.Anthropic), "s", "u");
+        string text = await BuiltInProviders.Create(client).GenerateAsync(Configured("Anthropic"), "s", "u");
         Check(text == "Hello paperclip" && attempts == 2, "Unscoped Claude key connects after workspace resolution");
     }
 
     private static async Task ModelParameters()
     {
-        foreach (var provider in new[] { LlmProvider.OpenAI, LlmProvider.Gemini })
+        foreach (var provider in new[] { "OpenAI", "Gemini" })
         {
-            foreach (string model in ModelCatalog.For(provider).Append("custom-model"))
+            foreach (string model in Catalog[provider].Models.Append("custom-model"))
             {
                 using var client = new HttpClient(new FakeHandler(async (request, token) =>
                 {
                     using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
                     var root = json.RootElement;
-                    if (provider == LlmProvider.OpenAI)
+                    if (provider == "OpenAI")
                     {
                         string? effort = root.TryGetProperty("reasoning", out var reasoning)
                             ? reasoning.GetProperty("effort").GetString() : null;
@@ -260,14 +270,14 @@ internal static partial class Program
                 }));
                 var settings = Configured(provider);
                 settings.ActiveProvider.Model = model;
-                await new LlmService(client).GenerateAsync(settings, "s", "u");
+                await BuiltInProviders.Create(client).GenerateAsync(settings, "s", "u");
             }
         }
     }
 
     private static async Task ModelLists()
     {
-        foreach (var provider in Enum.GetValues<LlmProvider>())
+        foreach (var provider in new[] { "OpenAI", "Anthropic", "Gemini" })
         {
             int page = 0;
             using var client = new HttpClient(new FakeHandler((request, _) =>
@@ -276,11 +286,11 @@ internal static partial class Program
                 Check(request.Method == HttpMethod.Get && request.Content == null, provider + " loads models without generation");
                 switch (provider)
                 {
-                    case LlmProvider.OpenAI:
+                    case "OpenAI":
                         Check(request.RequestUri!.AbsoluteUri == "https://api.openai.com/v1/models"
                             && request.Headers.Authorization?.Parameter == "test-secret-never-real", "OpenAI catalog authentication");
                         return Task.FromResult(Response("""{"data":[{"id":"gpt-text"},{"id":"gpt-text"},{"id":"gpt-audio"},{"id":"text-embedding-3-small"},{"id":"gpt-image-1"}]}"""));
-                    case LlmProvider.Anthropic:
+                    case "Anthropic":
                         Check(request.Headers.GetValues("anthropic-workspace-id").Single() == "wrkspc_test", "Claude catalog workspace header");
                         if (page == 1) return Task.FromResult(Response("""{"data":[{"id":"claude-first"}],"has_more":true,"last_id":"cursor/next"}"""));
                         Check(request.RequestUri!.Query.Contains("after_id=cursor%2Fnext"), "Claude catalog pagination cursor encoded");
@@ -296,14 +306,14 @@ internal static partial class Program
             var settings = Configured(provider);
             settings.ActiveProvider.Model = "";
             settings.ActiveProvider.WorkspaceId = "wrkspc_test";
-            var models = await new LlmService(client).ListModelsAsync(settings);
-            Check(models.Length == (provider == LlmProvider.OpenAI ? 1 : 2), provider + " text models filtered and deduplicated");
+            var models = await BuiltInProviders.Create(client).ListModelsAsync(settings);
+            Check(models.Length == (provider == "OpenAI" ? 1 : 2), provider + " text models filtered and deduplicated");
             Check(models.All(id => !id.StartsWith("models/")), "Catalog returns usable API IDs");
         }
         using var invalidClient = new HttpClient(new FakeHandler((_, _) => throw new Exception("Must not call API")));
         try
         {
-            await new LlmService(invalidClient).ListModelsAsync(new());
+            await BuiltInProviders.Create(invalidClient).ListModelsAsync(new());
             throw new Exception("Expected missing key error");
         }
         catch (LlmException) { Check(true, "Catalog makes no request without a key"); }
@@ -312,7 +322,7 @@ internal static partial class Program
             using var client = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Response(invalid))));
             try
             {
-                await new LlmService(client).ListModelsAsync(Configured());
+                await BuiltInProviders.Create(client).ListModelsAsync(Configured());
                 throw new Exception("Expected malformed catalog error");
             }
             catch (LlmException) { Check(true, "Malformed catalog gives an actionable error"); }
@@ -320,7 +330,7 @@ internal static partial class Program
         using var repeatedClient = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Response("""{"data":[],"has_more":true,"last_id":"same"}"""))));
         try
         {
-            await new LlmService(repeatedClient).ListModelsAsync(Configured(LlmProvider.Anthropic));
+            await BuiltInProviders.Create(repeatedClient).ListModelsAsync(Configured("Anthropic"));
             throw new Exception("Expected repeated page error");
         }
         catch (LlmException) { Check(true, "Repeated catalog page cannot loop forever"); }
@@ -332,7 +342,7 @@ internal static partial class Program
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
         try
         {
-            await new LlmService(cancelledClient).ListModelsAsync(Configured(), cancel.Token);
+            await BuiltInProviders.Create(cancelledClient).ListModelsAsync(Configured(), cancel.Token);
             throw new Exception("Expected catalog cancellation");
         }
         catch (OperationCanceledException) { Check(true, "Catalog cancellation propagates"); }
@@ -356,7 +366,7 @@ internal static partial class Program
             }));
             try
             {
-                await new LlmService(client).ListModelsAsync(Configured(LlmProvider.Anthropic));
+                await BuiltInProviders.Create(client).ListModelsAsync(Configured("Anthropic"));
                 throw new Exception("Must not guess workspace");
             }
             catch (LlmException ex) { Check(ex.Code == "workspace_required" && attempts == 1, "Ambiguous workspace requires explicit selection"); }
@@ -365,7 +375,7 @@ internal static partial class Program
             """{"error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. test-secret-never-real"}}""", HttpStatusCode.BadRequest))));
         try
         {
-            await new LlmService(billingClient).GenerateAsync(Configured(LlmProvider.Anthropic), "s", "u");
+            await BuiltInProviders.Create(billingClient).GenerateAsync(Configured("Anthropic"), "s", "u");
             throw new Exception("Expected billing error");
         }
         catch (LlmException ex)
@@ -381,26 +391,26 @@ internal static partial class Program
         var settings = Configured();
         settings.ActiveProvider.Model = "custom-choice";
         var window = CreateSettings(settings, client);
-        window.RefreshModelsAsync(CancellationToken.None).GetAwaiter().GetResult();
+        window.Model.Connection.RefreshAsync().GetAwaiter().GetResult();
         var model = (ComboBox)window.FindName("ModelBox");
-        Check(model.Items.Cast<string>().Contains("gpt-new") && ModelCatalog.For(LlmProvider.OpenAI).All(id => model.Items.Contains(id)),
+        Check(model.Items.Cast<string>().Contains("gpt-new") && Catalog["OpenAI"].Models.All(id => model.Items.Contains(id)),
             "UI adds remote models and retains every built-in model");
         Check(model.Text == "custom-choice", "Catalog refresh preserves custom model selection");
         window.Close();
         using var failingClient = new HttpClient(new FakeHandler((_, _) => Task.FromResult(Response("{}", HttpStatusCode.Unauthorized))));
         var failing = CreateSettings(Configured(), failingClient);
-        failing.RefreshModelsAsync(CancellationToken.None).GetAwaiter().GetResult();
-        Check(((ComboBox)failing.FindName("ModelBox")).Items.Cast<string>().SequenceEqual(ModelCatalog.For(LlmProvider.OpenAI))
+        failing.Model.Connection.RefreshAsync().GetAwaiter().GetResult();
+        Check(((ComboBox)failing.FindName("ModelBox")).Items.Cast<string>().SequenceEqual(Catalog["OpenAI"].Models)
             && ((TextBlock)failing.FindName("ModelsStatusText")).Text.Contains("встроенный"), "Catalog failure keeps built-in fallback and explains the error");
         failing.Close();
         var pending = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var delayedClient = new HttpClient(new FakeHandler((_, _) => pending.Task));
         var delayed = CreateSettings(Configured(), delayedClient);
-        var oldRefresh = delayed.RefreshModelsAsync(CancellationToken.None);
-        ((ComboBox)delayed.FindName("ProviderBox")).SelectedItem = LlmProvider.Gemini;
+        var oldRefresh = delayed.Model.Connection.RefreshAsync();
+        ((ComboBox)delayed.FindName("ProviderBox")).SetCurrentValue(ComboBox.SelectedItemProperty, "Gemini");
         pending.SetResult(Response("""{"data":[{"id":"gpt-old-request"}]}"""));
         oldRefresh.GetAwaiter().GetResult();
-        Check(((ComboBox)delayed.FindName("ModelBox")).Items.Cast<string>().SequenceEqual(ModelCatalog.For(LlmProvider.Gemini)),
+        Check(((ComboBox)delayed.FindName("ModelBox")).Items.Cast<string>().SequenceEqual(Catalog["Gemini"].Models),
             "Delayed catalog response cannot overwrite a different provider");
         delayed.Close();
     }
@@ -425,10 +435,10 @@ internal static partial class Program
         string path = Path.Combine(folder, "settings.dat");
         try
         {
-            var store = new SettingsStore(path);
+            var store = new SettingsStore(Catalog, path);
             var settings = Configured();
-            settings.Providers[LlmProvider.Gemini].ApiKey = "another-fake-secret";
-            settings.Providers[LlmProvider.Anthropic].WorkspaceId = "wrkspc_saved";
+            settings.Providers["Gemini"].ApiKey = "another-fake-secret";
+            settings.Providers["Anthropic"].WorkspaceId = "wrkspc_saved";
             settings.Prompts[SpeechEvent.Poked] = "Custom click prompt";
             settings.ArchetypeId = "goth";
             settings.CharacterPrompts["goth"] = "A custom gothic persona";
@@ -436,16 +446,16 @@ internal static partial class Program
             Check(!Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains("test-secret"), "DPAPI file contains no plaintext key");
             var restored = store.Load();
             Check(restored.ActiveProvider.ApiKey == settings.ActiveProvider.ApiKey
-                && restored.Providers[LlmProvider.Gemini].ApiKey == "another-fake-secret"
-                && restored.Providers[LlmProvider.Anthropic].WorkspaceId == "wrkspc_saved"
+                && restored.Providers["Gemini"].ApiKey == "another-fake-secret"
+                && restored.Providers["Anthropic"].WorkspaceId == "wrkspc_saved"
                 && restored.Prompts[SpeechEvent.Poked] == "Custom click prompt", "Keys and custom prompts survive encrypted reload");
             Check(restored.ArchetypeId == "goth" && restored.CharacterPrompts["goth"] == "A custom gothic persona",
                 "Selected character and persona survive encrypted reload");
             File.WriteAllText(path, "corrupt");
             Check(!store.Load().IsConfigured && store.LoadError != null, "Corrupt settings recover with actionable status");
-            var sparse = new LlmSettings { Providers = new(), Prompts = new(), Provider = (LlmProvider)99 };
-            sparse.Normalize();
-            Check(sparse.Providers.Count == 3 && sparse.Prompts.Count == 6 && sparse.Provider == LlmProvider.OpenAI,
+            var sparse = new LlmSettings { Providers = new(), Prompts = new(), Provider = "unknown" };
+            sparse.Normalize(Catalog);
+            Check(sparse.Providers.Count == Catalog.Ids.Count && sparse.Prompts.Count == 6 && sparse.Provider == "OpenAI",
                 "Older/incomplete settings normalized");
         }
         finally
@@ -466,15 +476,15 @@ internal static partial class Program
         var model = (ComboBox)window.FindName("ModelBox");
         Check(key.Password == original.ActiveProvider.ApiKey, "Settings opens with existing provider key");
         key.Password = "edited-draft-key";
-        model.Text = "custom-model-id";
-        provider.SelectedItem = LlmProvider.Gemini;
-        Check(model.Text == ModelCatalog.Recommended(LlmProvider.Gemini), "Provider switch defaults to compact model");
-        provider.SelectedItem = LlmProvider.OpenAI;
+        model.SetCurrentValue(ComboBox.TextProperty, "custom-model-id");
+        provider.SetCurrentValue(ComboBox.SelectedItemProperty, "Gemini");
+        Check(model.Text == Catalog["Gemini"].Recommended, "Provider switch defaults to compact model");
+        provider.SetCurrentValue(ComboBox.SelectedItemProperty, "OpenAI");
         Check(key.Password == "edited-draft-key" && model.Text == "custom-model-id", "Provider switch retains unsaved edits");
         Check(original.ActiveProvider.ApiKey == "test-secret-never-real", "Draft changes do not mutate saved settings");
         if (render)
         {
-            model.Text = ModelCatalog.Recommended(LlmProvider.OpenAI);
+            model.Text = Catalog["OpenAI"].Recommended;
             key.Clear();
             var content = (Grid)window.Content;
             content.Background = window.Background;
@@ -495,8 +505,8 @@ internal static partial class Program
 
     private static void Characters(bool render)
     {
-        var archetypes = new ArchetypeService();
-        Check(archetypes.GetAvailableArchetypeIds().Order().SequenceEqual(CharacterPromptLibrary.All.Select(p => p.Id).Order()),
+        ArchetypeService archetypes;
+        Check(ArchetypeFiles.GetAvailableArchetypeIds().Order().SequenceEqual(CharacterPromptLibrary.All.Select(p => p.Id).Order()),
             "Every upstream character has a personality prompt");
         var montage = new Grid { Background = System.Windows.Media.Brushes.White };
         foreach (var _ in CharacterPromptLibrary.All) montage.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
@@ -505,7 +515,7 @@ internal static partial class Program
         int column = 0;
         foreach (var persona in CharacterPromptLibrary.All)
         {
-            archetypes.Change(persona.Id);
+            archetypes = new ArchetypeService(ArchetypeFiles.Load(persona.Id));
             Check(archetypes.Current.DisplayName == persona.DisplayName, persona.Id + " archetype and prompt identity match");
             Check(archetypes.CanSpeakAutomatically() == (persona.Id != "goth"), persona.Id + " automatic speech policy");
             var settings = Configured();
@@ -533,25 +543,25 @@ internal static partial class Program
             }
             column++;
         }
-        archetypes.Change("metalcore");
+        archetypes = new ArchetypeService(ArchetypeFiles.Load("metalcore"));
         Check(archetypes.CanWakeFor(new ActiveWindowInfo { ProcessName = "FL64" })
             && !archetypes.CanWakeFor(new ActiveWindowInfo { ProcessName = "notepad" }), "Metalcore retains FL Studio wake trigger");
-        archetypes.Change("gopnique");
+        archetypes = new ArchetypeService(ArchetypeFiles.Load("gopnique"));
         Check(archetypes.ApplyCooldown(TimeSpan.FromMinutes(2)) == TimeSpan.Zero, "Gopnique retains its cooldown multiplier");
         var legacy = Configured();
         legacy.SystemPrompt = PromptLibrary.LegacySystemPrompt.Replace("\r\n", "\n").Replace("\n", "\r\n");
         legacy.Prompts = new(PromptLibrary.LegacyEvents);
         legacy.CharacterPrompts = new();
-        legacy.Normalize();
+        legacy.Normalize(Catalog);
         Check(legacy.SystemPrompt == PromptLibrary.SystemPrompt && legacy.CharacterPrompts.Count == CharacterPromptLibrary.All.Count
             && legacy.Prompts[SpeechEvent.Greeting] == PromptLibrary.Events[SpeechEvent.Greeting], "Old default settings migrate to character-aware prompts");
         legacy.SystemPrompt = "Custom system instructions";
         legacy.Prompts[SpeechEvent.Greeting] = "Custom greeting";
-        legacy.Normalize();
+        legacy.Normalize(Catalog);
         Check(legacy.SystemPrompt == "Custom system instructions" && legacy.Prompts[SpeechEvent.Greeting] == "Custom greeting",
             "Migration preserves edited system and event prompts");
         legacy.ArchetypeId = "../../missing";
-        legacy.Normalize();
+        legacy.Normalize(Catalog);
         Check(legacy.ArchetypeId == "default", "Invalid saved character falls back to default");
         if (render)
         {
@@ -600,13 +610,13 @@ internal static partial class Program
         var prompt = (TextBox)window.FindName("CharacterPromptBox");
         Check((string)character.SelectedValue == "default" && prompt.Text == CharacterPromptLibrary.For("default").Prompt,
             "Character settings default to classic companion");
-        prompt.Text = "Custom classic personality";
-        character.SelectedValue = "goth";
+        prompt.SetCurrentValue(TextBox.TextProperty, "Custom classic personality");
+        character.SetCurrentValue(ComboBox.SelectedValueProperty, "goth");
         Check(prompt.Text == CharacterPromptLibrary.For("goth").Prompt, "Goth selection loads its own prompt");
-        prompt.Text = "Custom gothic personality";
-        character.SelectedValue = "default";
+        prompt.SetCurrentValue(TextBox.TextProperty, "Custom gothic personality");
+        character.SetCurrentValue(ComboBox.SelectedValueProperty, "default");
         Check(prompt.Text == "Custom classic personality", "Character switch preserves unsaved personality edits");
-        character.SelectedValue = "goth";
+        character.SetCurrentValue(ComboBox.SelectedValueProperty, "goth");
         Check(prompt.Text == "Custom gothic personality", "Different character drafts remain independent");
         Check(original.ArchetypeId == "default" && original.CharacterPrompts["goth"] != prompt.Text, "Canceling character settings leaves saved settings untouched");
         window.Close();
@@ -617,18 +627,24 @@ internal static partial class Program
         TimeSpan idle = TimeSpan.FromMinutes(4);
         var sleep = new SleepService(() => idle);
         int sleeps = 0, activity = 0;
-        sleep.IdleReached += () => sleeps++;
-        sleep.ActivityDetected += () => activity++;
+        void Tick()
+        {
+            switch (sleep.CheckIdle())
+            {
+                case IdleSignal.Sleep: sleeps++; break;
+                case IdleSignal.Activity: activity++; break;
+            }
+        }
 
-        sleep.CheckIdle();
-        sleep.CheckIdle();
+        Tick();
+        Tick();
         Check(sleeps == 1, "Idle cycle fires sleep only once");
         idle = TimeSpan.Zero;
-        sleep.CheckIdle();
-        sleep.CheckIdle();
+        Tick();
+        Tick();
         Check(activity == 2, "Activity keeps checking character wake triggers until accepted");
         sleep.ResetIdleCycle();
-        sleep.CheckIdle();
+        Tick();
         Check(activity == 2, "Accepted wake resets the idle cycle");
     }
 
@@ -640,11 +656,11 @@ internal static partial class Program
         MainWindow? window = null;
         try
         {
-            var store = new SettingsStore(path);
+            var store = new SettingsStore(Catalog, path);
             var original = Configured();
             store.Save(original);
             using var client = new HttpClient(new FakeHandler((_, _) => throw new Exception("Hidden character must not call API")));
-            window = CreateMain(store, client, folder, ArchetypeService.Load);
+            window = CreateMain(store, client, folder, ArchetypeFiles.Load);
             foreach (string id in CharacterPromptLibrary.All.Select(p => p.Id).OrderBy(id => id == "default"))
             {
                 window.ChangeArchetypeAsync(id).GetAwaiter().GetResult();

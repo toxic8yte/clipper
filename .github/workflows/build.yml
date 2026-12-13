@@ -19,7 +19,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build clipper.slnx -c Release
-      - run: dotnet run --project tests/Clipper.Tests -c Release --no-build
+      - run: dotnet run --project tests/Clipper.Tests -c Release --no-build -- --render
       - name: Package portable app and offline installers
         run: |
           [xml]$project = Get-Content clipper/clipper.csproj
@@ -27,8 +27,10 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Version mismatch' }
           ./clipper/publish-beta.ps1
           ./clipper/publish-installers.ps1
-      - name: Test installation and removal on clean Windows
-        timeout-minutes: 5
+      - name: Verify offline voice model repair
+        run: dotnet run --project tests/Clipper.Tests -c Release --no-build -- --voice-archive clipper/artifacts/vosk-model-small-ru-0.22.zip
+      - name: Test EXE and MSI clean installs, upgrades from 0.3.0 and removal
+        timeout-minutes: 12
         run: ./clipper/test-installers.ps1
       - uses: actions/upload-artifact@v4
         with:
@@ -47,12 +49,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: ClipperAI-win-x64
           path: dist
+      - name: Attest the release files
+        uses: actions/attest@v4
+        with:
+          subject-path: 'dist/*'
+          create-storage-record: false
       - name: Verify and publish
         env:
           GH_TOKEN: ${{ github.token }}

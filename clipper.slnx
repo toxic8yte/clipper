@@ -1,4 +1,8 @@
 <Solution>
+  <Project Path="clipper/Application/Clipper.Application.csproj" />
   <Project Path="clipper/clipper.csproj" />
+  <Project Path="clipper/Domain/Clipper.Domain.csproj" />
+  <Project Path="clipper/Infrastructure/Clipper.Infrastructure.csproj" />
+  <Project Path="clipper/Presentation/Clipper.Presentation.csproj" />
   <Project Path="tests/Clipper.Tests/Clipper.Tests.csproj" />
 </Solution>

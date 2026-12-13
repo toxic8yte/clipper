@@ -43,6 +43,7 @@ try {
     <MajorUpgrade DowngradeErrorMessage="A newer version of Clipper is already installed."/>
     <MediaTemplate EmbedCab="yes" CompressionLevel="medium"/>
     <Icon Id="Clipper.ico" SourceFile="app/Assets/original/clippy.ico"/>
+    <Property Id="CLIPPERFORMAT" Value="msi"/>
     <Property Id="ARPPRODUCTICON" Value="Clipper.ico"/>
     <Property Id="ARPURLINFOABOUT" Value="https://toxic8yte.github.io/clipper/"/>
     <StandardDirectory Id="LocalAppDataFolder">
@@ -52,6 +53,7 @@ try {
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="StartMenu" Guid="81B81F32-2B2C-47C4-8BFD-E9433A3C63D5">
         <Shortcut Id="Launch" Name="Clipper" Target="[INSTALLDIR]clipper.exe" WorkingDirectory="INSTALLDIR" Icon="Clipper.ico"/>
+        <RegistryValue Root="HKCU" Key="Software\toxic8yte\Clipper" Name="Format" Type="string" Value="[CLIPPERFORMAT]"/>
         <RegistryValue Root="HKCU" Key="Software\toxic8yte\Clipper" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
       </Component>
     </StandardDirectory>
@@ -72,7 +74,11 @@ try {
     <BootstrapperApplication>
       <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense" LicenseUrl="" SuppressOptionsUI="yes"/>
     </BootstrapperApplication>
-    <Chain><MsiPackage SourceFile="$base.msi"/></Chain>
+    <Chain>
+      <MsiPackage SourceFile="$base.msi">
+        <MsiProperty Name="CLIPPERFORMAT" Value="exe"/>
+      </MsiPackage>
+    </Chain>
   </Bundle>
 </Wix>
 "@ | Set-Content bundle.wxs

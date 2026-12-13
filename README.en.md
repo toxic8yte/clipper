@@ -147,27 +147,16 @@ Run `artifacts/ClipperAI-win-x64/clipper.exe`. Keep its **Assets**, **Archetypes
 
 ## Project layout
 
-```text
-clipper/
-  Data/ModelCatalog.cs          Provider model presets and API-key links
-  Data/PromptLibrary.cs        Personality and event prompts
-  Data/CharacterPromptLibrary.cs Character identities and default personality prompts
-  Archetypes/                 Upstream character sprite and behavior definitions
-  Models/LlmSettings.cs        Provider, language, privacy, and prompt settings
-  Services/LlmService.cs       Provider selection and reply formatting
-  Services/AI/                 OpenAI, Anthropic and Gemini provider implementations
-  Services/LlmService.Http.cs  Shared transport, timeouts and safe API errors
-  Services/LlmService.Models.cs Model-catalog requests and pagination
-  Services/SettingsStore.cs    Windows-encrypted settings persistence
-  Services/DialogueService.cs  Speech requests, context and cancellation
-  Services/CharacterSelection.cs Character validation and recovery
-  Data/Reactions/ru.json       Editable application rules and phrases
-  ViewModels/                  Main, settings and chat presentation models
-  MainWindow.xaml[.cs]         Character and speech event orchestration
-  SettingsWindow.xaml[.cs]     Connection, character, and prompt editor
-tests/Clipper.Tests/           Offline contract and settings checks
-.github/workflows/build.yml   Windows build, checks, and publish artifact
-```
+The WPF host in `clipper/` owns XAML, windows, animations and the tray. `App.xaml.cs` wires the services. The solution contains four libraries.
+
+| Project | Responsibility |
+| --- | --- |
+| [Domain](clipper/Domain) | Character definitions, behavior, states and local reaction data |
+| [Application](clipper/Application) | Companion lifecycle, speech, chat, dictation and service contracts |
+| [Infrastructure](clipper/Infrastructure) | Windows APIs, persistence, provider clients, microphone and Vosk |
+| [Presentation](clipper/Presentation/ViewModels) | Platform-independent view models, commands and editable drafts |
+
+To add a provider, implement [ILlmProvider](clipper/Application/Services/LlmService.cs) with a stable ID, an HTTPS key URL and model presets. Register the adapter in [BuiltInProviders.Create](clipper/Infrastructure/Services/AI/BuiltInProviders.cs) and rebuild. The first model is the default. The settings editor uses the same registration. See [the architecture guide in Russian](clipper/ARCHITECTURE.md) and [the offline test provider](tests/Clipper.Tests/LayerChecks.cs).
 
 ## Upstream attribution
 

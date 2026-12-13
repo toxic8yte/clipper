@@ -13,18 +13,21 @@ internal static partial class Program
 {
     private static SettingsWindow CreateSettings(LlmSettings settings, HttpClient client)
     {
-        var llm = new LlmService(client);
-        return new SettingsWindow(new SettingsViewModel(settings, _ => null, llm, llm));
+        var llm = BuiltInProviders.Create(client);
+        var window = new SettingsWindow(new SettingsViewModel(settings, _ => null, llm, llm, llm.Catalog));
+        // Tests inspect controls before Show. Let bindings on inactive tabs run first.
+        window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.DataBind);
+        return window;
     }
 
     private static MainWindow CreateMain(SettingsStore store, HttpClient client, string folder,
         Func<string, ArchetypeDefinition> load)
     {
-        var llm = new LlmService(client);
-        return new MainWindow(store, new StyleStore(Path.Combine(folder, "style.json")), llm, llm,
+        var llm = BuiltInProviders.Create(client);
+        return App.CreateMainWindow(store, new StyleStore(Path.Combine(folder, "style.json")), llm,
             new WaveMicrophone(), new VoskTranscriber(new VoiceModelStore()),
-            new AppReactionService(ReactionLibrary.Load(), new Random(42)), TimeProvider.System,
-            () => new ActiveWindowInfo(), load);
+            new AppReactionService(ReactionFiles.Load(), new Random(42)), TimeProvider.System,
+            () => new ActiveWindowInfo(), load, () => TimeSpan.Zero);
     }
 
     private sealed class TestStore : ISettingsStore
@@ -33,11 +36,11 @@ internal static partial class Program
         public bool HasSavedSettings => true;
         public bool Fail;
         private LlmSettings saved = Configured();
-        public LlmSettings Load() => SettingsStore.Copy(saved);
+        public LlmSettings Load() => saved.Copy();
         public void Save(LlmSettings settings)
         {
             if (Fail) throw new IOException();
-            saved = SettingsStore.Copy(settings);
+            saved = settings.Copy();
         }
     }
 
@@ -73,14 +76,14 @@ internal static partial class Program
 
         var store = new TestStore();
         var style = new Personalization();
-        var selected = new CharacterSelection(store, style, _ => () => { }, ArchetypeService.Load);
+        var selected = new CharacterSelection(store, style, _ => () => { }, ArchetypeFiles.Load);
         selected.Initialize();
         store.Fail = true;
         Check(selected.Select("goth") != null && style.Character == "default" && selected.Character.Current.Id == "default",
             "Failed persistence leaves the character untouched");
         store.Fail = false;
         var generator = new Generator();
-        var local = new AppReactionService(ReactionLibrary.Load(), new Random(42));
+        var local = new AppReactionService(ReactionFiles.Load(), new Random(42));
         var clock = new TestClock();
         var dialogue = new DialogueService(selected, style, generator, local, clock);
         var spoken = new List<string>();
@@ -96,11 +99,13 @@ internal static partial class Program
         Check(generator.LastToken.IsCancellationRequested, "Reset cancels pending speech");
         pending.SetResult("Late response");
         Check(!await old && spoken.Count == 1, "Late speech never plays after a switch");
+        Check(!await dialogue.SpeakAsync(SpeechEvent.Poked), "Character switch keeps the request throttle");
+        clock.Now += TimeSpan.FromSeconds(3);
         generator.Result = Task.FromResult("New answer");
         await dialogue.SpeakAsync(SpeechEvent.Poked);
-        Check(!generator.LastUser.Contains("First answer") && spoken.Last() == "New answer", "Reset clears context and cooldown");
+        Check(!generator.LastUser.Contains("First answer") && spoken.Last() == "New answer", "Reset clears dialogue history");
 
-        using var chat = new ChatViewModel(dialogue, () => true);
+        var chat = new ChatSession(dialogue);
         for (int i = 0; i < 8; i++) await chat.SubmitAsync($"turn {i}");
         using var payload = JsonDocument.Parse(generator.LastUser);
         var history = payload.RootElement.GetProperty("history");
@@ -109,11 +114,11 @@ internal static partial class Program
         var late = new TaskCompletionSource<string>();
         generator.Result = late.Task;
         var oldChat = chat.SubmitAsync("old");
-        Check(!chat.CanSend, "No concurrent chat submits");
+        Check(chat.Busy, "No concurrent chat submits");
         chat.Clear();
         late.SetResult("Stale");
         try { await oldChat; throw new Exception("Stale answer accepted"); }
-        catch (OperationCanceledException) { Check(chat.CanSend && !spoken.Contains("Stale"), "Clear cancels stale chat"); }
+        catch (OperationCanceledException) { Check(!chat.Busy && !spoken.Contains("Stale"), "Clear cancels stale chat"); }
         generator.Result = Task.FromResult(new string('x', 500));
         Check((await chat.SubmitAsync("new")).Length == 500 && spoken.Last().Length <= 180
             && generator.LastUser.Contains("\"history\":[]"), "Full response and short bubble after clear");
@@ -140,11 +145,11 @@ internal static partial class Program
     {
         var folder = Directory.CreateTempSubdirectory("clipper-recovery-").FullName;
         var path = Path.Combine(folder, "settings.dat");
-        var store = new SettingsStore(path);
+        var store = new SettingsStore(Catalog, path);
         using var client = new HttpClient(new FakeHandler((_, _) => throw new Exception("Unexpected API call")));
         ArchetypeDefinition Broken(string id)
         {
-            var definition = ArchetypeService.Load(id);
+            var definition = ArchetypeFiles.Load(id);
             if (id == "skater") definition.Sprites.Base = "skater/missing.png";
             return definition;
         }
@@ -182,9 +187,9 @@ internal static partial class Program
             window.Exit();
             window = null;
             var damaged = new CharacterSelection(store, new Personalization(), _ => () => { },
-                id => id == "skater" ? throw new JsonException() : ArchetypeService.Load(id));
+                id => id == "skater" ? throw new JsonException() : ArchetypeFiles.Load(id));
             damaged.Initialize();
-            var vm = new SettingsViewModel(damaged.Settings, damaged.Save, new Generator(), new LlmService(client));
+            var vm = new SettingsViewModel(damaged.Settings, damaged.Save, new Generator(), BuiltInProviders.Create(client), Catalog);
             vm.Draft.ArchetypeId = "skater";
             var bytes = File.ReadAllBytes(path);
             Check(vm.Save() != null && File.ReadAllBytes(path).SequenceEqual(bytes) && damaged.Character.Current.Id == "default",
@@ -193,17 +198,17 @@ internal static partial class Program
             try { unavailable.Initialize(); throw new Exception("Unavailable characters accepted"); }
             catch (InvalidDataException) { Check(true, "All characters missing produces a controlled startup error"); }
 
-            var chatModel = new ChatViewModel(new DialogueService(damaged, new Personalization(), new Generator(),
-                new AppReactionService(ReactionLibrary.Load(), new Random(7)), TimeProvider.System), () => true);
-            var chat = new ChatWindow(chatModel, () => { }, new WaveMicrophone(), new VoskTranscriber(new VoiceModelStore()))
+            var chatModel = new ChatViewModel(new ChatSession(new DialogueService(damaged, new Personalization(), new Generator(),
+                new AppReactionService(ReactionFiles.Load(), new Random(7)), TimeProvider.System)), () => true, TestDictation());
+            var chat = new ChatWindow(chatModel, () => { }, new Grid())
                 { Opacity = 0, ShowActivated = false };
-            chat.Refresh("Test", new Grid(), "Fake");
+            chatModel.Refresh("Test", "Fake");
             chat.Show();
             chat.UpdateLayout();
-            chat.Input.Text = "hello";
-            chat.Send.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-            Check(chat.Messages.Children.Count == 2 && chat.Input.Text.Length == 0, "Chat window submits through the bound model");
-            chatModel.Transcribing = true;
+            chat.Input.SetCurrentValue(TextBox.TextProperty, "hello");
+            chat.Send.Command!.Execute(null);
+            Check(chat.Messages.Items.Count == 2 && chat.Input.Text.Length == 0, "Chat window submits through the bound model");
+            _ = chatModel.DictateAsync();
             Check(!chat.Send.IsEnabled && chat.Input.IsReadOnly, "Recording blocks simultaneous submit in WPF");
             chat.Close();
 
@@ -212,7 +217,7 @@ internal static partial class Program
             oldStyle.Current().Tone = Tone.Sarcastic;
             Check(styles.TrySave(oldStyle) && styles.Load().Current().Tone == Tone.Sarcastic && styles.Load().Scale == 75,
                 "Style, scale and personality round trip");
-            Check(ReactionLibrary.Load(path).AppReactions.Length >= 48, "Invalid catalog falls back to bundled reactions");
+            Check(ReactionFiles.Load(path).AppReactions.Length >= 48, "Invalid catalog falls back to bundled reactions");
         }
         finally
         {

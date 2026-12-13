@@ -14,12 +14,15 @@
         Closing="Window_Closing"
         MouseRightButtonUp="Window_MouseRightButtonUp">
 
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleIf"/>
+    </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Grid x:Name="SpeechBubble" Visibility="Collapsed" VerticalAlignment="Bottom"
+        <Grid x:Name="SpeechBubble" Visibility="{Binding ShowSpeech, Converter={StaticResource VisibleIf}}" VerticalAlignment="Bottom"
               HorizontalAlignment="Center" Margin="6,0,6,5" MouseLeftButtonUp="OpenBubbleChat" Cursor="Hand" ToolTip="Открыть чат">
             <Grid.Effect>
                 <DropShadowEffect BlurRadius="4" ShadowDepth="3" Opacity=".45"/>
@@ -34,7 +37,7 @@
             <Path Data="M 0,0 Q 3,14 27,21 Q 18,11 21,0" Stroke="#201D29" Fill="#FFF9DD"
                   StrokeThickness="2.5" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,30,0"/>
         </Grid>
-        <StackPanel x:Name="StatusPanel" VerticalAlignment="Bottom" HorizontalAlignment="Center" Visibility="{Binding StatusVisibility}" Margin="0,0,0,5">
+        <StackPanel x:Name="StatusPanel" VerticalAlignment="Bottom" HorizontalAlignment="Center" Visibility="{Binding ShowStatus, Converter={StaticResource VisibleIf}}" Margin="0,0,0,5">
             <Grid x:Name="ThoughtCloud" Width="{Binding CloudWidth}" Height="{Binding CloudHeight}" MinHeight="81" MaxHeight="190">
                 <Path Fill="#FFFEFA" Stroke="#242033" StrokeThickness="2" Stretch="Fill"
                       Data="M16,57 C-5,56 -4,26 12,25 C9,9 30,3 42,10 C51,-3 76,-3 84,9 C101,0 123,9 121,23 C142,28 138,54 121,55 C113,70 96,68 88,64 C75,76 51,71 46,65 C30,73 19,67 16,57Z"/>

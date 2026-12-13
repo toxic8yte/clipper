@@ -1,7 +1,8 @@
 <Window x:Class="clipper.ChatWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="430" Height="550" MinWidth="365" MinHeight="360"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="{Binding Name, StringFormat='Чат · {0}'}" Width="430" Height="550" MinWidth="365" MinHeight="360"
  Background="#F8F6F0" FontFamily="Segoe UI" Foreground="#252333" FontSize="15" WindowStartupLocation="CenterScreen">
  <Window.Resources>
+  <BooleanToVisibilityConverter x:Key="VisibleIf"/>
   <Style TargetType="Button">
    <Setter Property="Background" Value="White"/>
    <Setter Property="Padding" Value="12,8"/>
@@ -22,24 +23,62 @@
  <DockPanel Margin="16">
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
    <Border x:Name="Avatar" Width="52" Height="52" Margin="0,0,10,0"/>
-   <Button DockPanel.Dock="Right" Content="Очистить" Click="ClearChat" FontSize="13" VerticalAlignment="Center"/>
+   <Button DockPanel.Dock="Right" Content="Очистить" Command="{Binding ClearHistory}" FontSize="13" VerticalAlignment="Center"/>
    <StackPanel VerticalAlignment="Center">
-    <TextBlock x:Name="Character" FontWeight="Bold" FontSize="17" TextTrimming="CharacterEllipsis"/>
-    <TextBlock x:Name="Provider" FontSize="12" Foreground="#625F75"/>
+    <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="17" TextTrimming="CharacterEllipsis"/>
+    <TextBlock Text="{Binding Provider}" FontSize="12" Foreground="#625F75"/>
    </StackPanel>
   </DockPanel>
   <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-   <Button x:Name="Mic" FontFamily="Segoe MDL2 Assets" Content="&#xE720;" FontSize="19" Width="43" Height="44"
-           VerticalAlignment="Bottom" Click="Dictate" ToolTip="Начать диктовку на русском"/>
-   <Button x:Name="Send" IsEnabled="{Binding CanSend}" DockPanel.Dock="Right" Click="Submit" Content="➤" Background="#30294D" Foreground="White"
+   <Button x:Name="Mic" FontFamily="Segoe MDL2 Assets" FontSize="19" Width="43" Height="44"
+           VerticalAlignment="Bottom" Command="{Binding Dictate}">
+    <Button.Style>
+     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Content" Value="&#xE720;"/>
+      <Setter Property="ToolTip" Value="Начать диктовку на русском"/>
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding Recording}" Value="True">
+        <Setter Property="Content" Value="&#xE71A;"/>
+        <Setter Property="ToolTip" Value="Остановить запись"/>
+        <Setter Property="Background" Value="LightCoral"/>
+       </DataTrigger>
+      </Style.Triggers>
+     </Style>
+    </Button.Style>
+   </Button>
+   <Button x:Name="Send" Command="{Binding Send}" DockPanel.Dock="Right" Content="➤" Background="#30294D" Foreground="White"
            Height="44" Width="46" VerticalAlignment="Bottom" FontSize="19" ToolTip="Отправить (Enter)"/>
    <Border Background="White" CornerRadius="13" Padding="10" Margin="7,0" MinHeight="44">
-    <TextBox x:Name="Input" IsReadOnly="{Binding Transcribing, Mode=OneWay}" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="110" MaxLength="4000"
+    <TextBox x:Name="Input" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding Transcribing, Mode=OneWay}" TextWrapping="Wrap" AcceptsReturn="True" MaxHeight="110" MaxLength="4000"
              VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" PreviewKeyDown="KeyPressed"/>
    </Border>
   </DockPanel>
-  <TextBlock DockPanel.Dock="Bottom" x:Name="Hint" TextWrapping="Wrap" FontSize="13" Foreground="#56506A" Margin="2,6,0,0"/>
-  <Button DockPanel.Dock="Bottom" x:Name="Configure" Content="Настроить ИИ" Click="ConfigureChat" Background="#FFE28A"/>
-  <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Messages"/></ScrollViewer>
+  <TextBlock DockPanel.Dock="Bottom" Text="{Binding Hint}" TextWrapping="Wrap" FontSize="13" Foreground="#56506A" Margin="2,6,0,0"/>
+  <Button DockPanel.Dock="Bottom" Visibility="{Binding NeedsKey, Converter={StaticResource VisibleIf}}" Content="Настроить ИИ" Click="ConfigureChat" Background="#FFE28A"/>
+  <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto">
+   <ItemsControl x:Name="Messages" ItemsSource="{Binding Messages}">
+    <ItemsControl.ItemTemplate>
+     <DataTemplate>
+      <Border MaxWidth="300" Padding="14,10" Margin="0,5">
+       <Border.Style>
+        <Style TargetType="Border">
+         <Setter Property="Background" Value="LemonChiffon"/>
+         <Setter Property="HorizontalAlignment" Value="Left"/>
+         <Setter Property="CornerRadius" Value="16,16,16,3"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding Mine}" Value="True">
+           <Setter Property="Background" Value="Lavender"/>
+           <Setter Property="HorizontalAlignment" Value="Right"/>
+           <Setter Property="CornerRadius" Value="16,16,3,16"/>
+          </DataTrigger>
+         </Style.Triggers>
+        </Style>
+       </Border.Style>
+       <TextBox Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"/>
+      </Border>
+     </DataTemplate>
+    </ItemsControl.ItemTemplate>
+   </ItemsControl>
+  </ScrollViewer>
  </DockPanel>
 </Window>

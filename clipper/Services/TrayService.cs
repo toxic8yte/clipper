@@ -61,6 +61,23 @@ namespace clipper.Services
             };
         }
 
+        internal void AddUpdates(DesktopUpdates updates)
+        {
+            var menu = notifyIcon.ContextMenuStrip!;
+            var check = new Forms.ToolStripMenuItem("Проверить обновления…");
+            check.Click += async (_, _) => await updates.CheckAsync(true);
+            var daily = new Forms.ToolStripMenuItem("Проверять раз в сутки");
+            daily.Click += (_, _) => updates.Toggle();
+            menu.Opening += (_, _) => daily.Checked = updates.Enabled;
+            var logs = new Forms.ToolStripMenuItem("Открыть папку журналов");
+            logs.Click += (_, _) => updates.OpenLogs();
+            menu.Items.Insert(2, check);
+            menu.Items.Insert(3, daily);
+            menu.Items.Insert(4, logs);
+            updates.Notify += text => notifyIcon.ShowBalloonTip(10000, "Clipper", text, Forms.ToolTipIcon.Info);
+            notifyIcon.BalloonTipClicked += async (_, _) => await updates.OpenOfferAsync();
+        }
+
         public void Dispose()
         {
             notifyIcon.Visible = false;
