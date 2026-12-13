@@ -1,6 +1,6 @@
 # Скрепыш • Clipper
 
-[Скачать для Windows x64](https://github.com/toxic8yte/clipper/releases/download/v0.2.0/clipper-0.2.0-win-x64.zip) · [Выбрать персонажа на сайте](https://toxic8yte.github.io/clipper/) · [Все выпуски](https://github.com/toxic8yte/clipper/releases) · [English guide](README.en.md)
+[Скачать для Windows x64](https://github.com/toxic8yte/clipper/releases/download/v0.2.1/clipper-0.2.1-win-x64-setup.exe) · [Выбрать персонажа на сайте](https://toxic8yte.github.io/clipper/) · [Все выпуски](https://github.com/toxic8yte/clipper/releases) · [English guide](README.en.md)
 
 Анимированный компаньон для рабочего стола Windows 10 и 11. Следит глазами за курсором, моргает, засыпает и реагирует на приложения. Без ключа работает с готовыми русскими репликами. С ключом можно вести диалог с выбранным персонажем.
 
@@ -8,9 +8,24 @@
 
 ## Запуск
 
-1. Скачайте **clipper-0.2.0-win-x64.zip** из [релиза](https://github.com/toxic8yte/clipper/releases/tag/v0.2.0). Для проверки скачайте рядом SHA256SUMS-0.2.0.txt и сравните с выводом `Get-FileHash .\clipper-0.2.0-win-x64.zip`.
-2. Распакуйте весь архив в отдельную папку. Оставьте **Assets** и **Archetypes** рядом с **clipper.exe**.
-3. Запустите **clipper.exe**. Устанавливать .NET отдельно не нужно.
+Выберите один вариант для Windows x64. Перед обновлением нажмите «Выйти» в меню Скрепыша. По возможности используйте тот же формат установщика, что и в прошлый раз.
+
+| Скачать | Запуск |
+| --- | --- |
+| [EXE](https://github.com/toxic8yte/clipper/releases/download/v0.2.1/clipper-0.2.1-win-x64-setup.exe) | Пройдите мастер установки. Откройте Clipper через «Пуск» |
+| [MSI](https://github.com/toxic8yte/clipper/releases/download/v0.2.1/clipper-0.2.1-win-x64.msi) | Тот же комплект для Windows Installer. Для тихой установки используйте msiexec /i clipper-0.2.1-win-x64.msi /qn |
+| [ZIP](https://github.com/toxic8yte/clipper/releases/download/v0.2.1/clipper-0.2.1-win-x64.zip) | Распакуйте целиком и запустите **clipper.exe** рядом с Assets и Archetypes |
+
+.NET включён во все три варианта. Установщики добавляют русскую модель Vosk и ярлык текущему пользователю. Удаление доступно через параметры Windows. Файлы без цифровой подписи. Сверьте результат команды PowerShell **Get-FileHash** с соответствующим файлом SHA256SUMS в [релизе](https://github.com/toxic8yte/clipper/releases/tag/v0.2.1).
+
+### Новые реакции
+
+В 0.2.1 добавлено 136 реплик. Персонаж может отреагировать на смену окна в локальном режиме. Для веб-сервисов учитывается заголовок вкладки в браузере. Внутри каждого набора реплики идут в случайном порядке без повторов до конца круга.
+
+- **Word** — «Похоже, вы пишете письмо. Простите, нахлынуло.»
+- **Spotify** — «Если что, мой жанр — лёгкий металл.»
+- **Telegram** — «Если встретишь там значок скрепки, передавай привет.»
+- **GitHub** — «README — это письмо себе через полгода. Пиши разборчиво.»
 
 ## Управление
 
@@ -37,7 +52,7 @@
 
 Откройте **Настройки LLM и промпты…** по правому клику. Выберите OpenAI, Anthropic или Gemini, введите свой API-ключ, укажите модель и язык. Проверьте подключение и сохраните настройки. Промпты персонажей и событий можно редактировать. Проверка, приветствия и другие обращения к модели могут расходовать платную квоту.
 
-**Диктовка** работает без ключа. При первом запуске скачивается [русская модель Vosk](https://alphacephei.com/vosk/models) в `%LOCALAPPDATA%\Clipper\Voice`. Приложение проверяет SHA-256. Разрешите классическим приложениям Windows доступ к микрофону. Запись длится до 60 секунд. Звук обрабатывается локально в памяти. Текст можно исправить перед отправкой.
+**Диктовка** работает без ключа. В портативной версии при первой диктовке скачивается [русская модель Vosk](https://alphacephei.com/vosk/models) в `%LOCALAPPDATA%\Clipper\Voice`. Приложение проверяет SHA-256. Разрешите классическим приложениям Windows доступ к микрофону. Запись длится до 60 секунд. Звук обрабатывается локально в памяти. Текст можно исправить перед отправкой.
 
 **Чат** отправляет провайдеру текст сообщения, инструкции персонажа и до шести предыдущих пар сообщений. История хранится в памяти окна и сбрасывается при очистке, закрытии чата, смене героя или сохранении настроек ИИ. Внутри чата виден полный ответ, а над персонажем короткое превью.
 
@@ -51,8 +66,9 @@
 dotnet build clipper.slnx -c Release
 dotnet run --project tests/Clipper.Tests -c Release --no-build
 ./clipper/publish-beta.ps1
+./clipper/publish-installers.ps1
 ```
 
-Архив и контрольная сумма появятся в `clipper/artifacts`. [GitHub Actions](https://github.com/toxic8yte/clipper/actions) запускает автономные тесты и сборку. При отправке тега вида `v0.2.0`, совпадающего с версией проекта, публикуется GitHub Release. Изменения в `site/` на ветке master публикуются через GitHub Pages.
+Архив, установщики и контрольные суммы появятся в `clipper/artifacts`. [GitHub Actions](https://github.com/toxic8yte/clipper/actions) запускает автономные тесты и сборку. При отправке тега вида `v0.2.1`, совпадающего с версией проекта, публикуется GitHub Release. Изменения в `site/` на ветке master публикуются через GitHub Pages.
 
 ИИ-интеграция и тесты провайдеров основаны на [DNAshx/clipper](https://github.com/DNAshx/clipper). Диктовка использует [Vosk](https://github.com/alphacep/vosk-api) и [NAudio](https://github.com/naudio/NAudio).

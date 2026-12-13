@@ -6,6 +6,8 @@ LLM integration contributed by [DNAshx/clipper](https://github.com/DNAshx/clippe
 
 ![Clipper](site/img/default.png)
 
+Install from [GitHub Releases](https://github.com/toxic8yte/clipper/releases/latest). Choose either EXE or MSI for a per-user installation with offline Russian dictation. Both include .NET and add a Start menu shortcut. The unsigned installers ship with SHA-256 checksums. The portable ZIP is also available.
+
 ## Features
 
 - Twelve characters with layered animated eyes and cursor tracking.
@@ -111,7 +113,7 @@ A character-specific theme and a randomly selected conversational angle add vari
 
 Wardrobe and local personality preferences are in %LOCALAPPDATA%/Clipper/style.json. AI settings are stored at `%LOCALAPPDATA%\ClipperAI\settings.dat`. The entire file, including keys and prompts, is encrypted using Windows DPAPI with `CurrentUser` scope. It is tied to your Windows account and should not be copied between users. Reset settings by closing Clipper and removing that file.
 
-Chat sends your message and up to six previous exchanges to the selected provider. Click a speech bubble to chat. The microphone transcribes Russian locally with Vosk after a one-time model download. Review the text and press Enter to send. Scroll over the character to resize it from 30% to 150%. Chat replies can exceed the bubble limit.
+Chat sends your message and up to six previous exchanges to the selected provider. Click a speech bubble to chat. The microphone transcribes Russian locally with Vosk using the bundled model in EXE/MSI or a one-time model download in the portable ZIP. Review the text and press Enter to send. Scroll over the character to resize it from 30% to 150%. Chat replies can exceed the bubble limit.
 
 API requests go directly to the selected provider. They contain your configured prompts, chosen language, event description, and up to five recent character replies. OpenAI requests set `store: false`. When context sharing is enabled, requests can also contain the foreground process name and up to 160 characters of its window title. Titles may include document names, chat names, or other private information. No screenshots, file contents, executable paths, or clipboard contents are sent.
 
