@@ -1,20 +1,37 @@
 <!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Скрепыш — Clipper для Windows</title>
-<meta name="description" content="12 персонажей для рабочего стола Windows. Выберите характер, общайтесь в чате и диктуйте сообщения по-русски.">
+<title>Скрепыш — Clipper для Windows 10 и 11 (x64)</title>
+<meta name="description" content="12 персонажей для рабочего стола Windows 10 и 11 (x64). Выберите характер, общайтесь в чате и диктуйте сообщения по-русски.">
+<script>
+  const themeKey = 'clipper.theme';
+  const root = document.documentElement;
+  let theme = 'dark';
+  try {
+    if (localStorage.getItem(themeKey) === 'light') theme = 'light';
+  } catch { /* Хранилище может быть отключено. */ }
+  root.dataset.theme = theme;
+</script>
 <link rel="icon" href="img/default.png"><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="theme.css">
 </head><body>
 <header><strong><svg width="33" height="36" viewBox="0 0 34 36" aria-hidden="true"><path d="M25 14 12 28C5 35 -3 25 4 18L18 4C26 -4 38 8 29 17L15 31C10 36 4 32 3 31M10 21 21 10" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round"/></svg>clipper</strong>
-<nav><a href="#start">Как запустить</a><a href="https://github.com/toxic8yte/clipper">GitHub ↗</a></nav></header>
+<nav><a href="#start">Как запустить</a><a href="https://github.com/toxic8yte/clipper">GitHub ↗</a><button id="theme" hidden></button></nav></header>
 <main>
 <section class="hero">
 <div class="intro"><small>WINDOWS 10 / 11 &nbsp; • &nbsp; x64 &nbsp; / &nbsp; v0.4.0</small>
-<h1>Скрепыш</h1>
+<h1><span>Скрепыш</span><img src="img/wordmark.svg" alt="Скрепыш"></h1>
 <p>Сосед по рабочему столу. Следит глазами за курсором, комментирует происходящее и болтает с тобой в чате.</p>
 <a class="download" href="https://github.com/toxic8yte/clipper/releases/download/v0.4.0/clipper-0.4.0-win-x64-setup.exe"><span>↓</span> Скачать для Windows</a>
-<div class="note">EXE · <a href="https://github.com/toxic8yte/clipper/releases/download/v0.4.0/clipper-0.4.0-win-x64.msi">Установщик MSI</a> · <a href="https://github.com/toxic8yte/clipper/releases/download/v0.4.0/clipper-0.4.0-win-x64.zip">ZIP без установки</a></div></div>
+<div class="note">EXE · <a href="https://github.com/toxic8yte/clipper/releases/download/v0.4.0/clipper-0.4.0-win-x64.msi">Установщик MSI</a> · <a href="https://github.com/toxic8yte/clipper/releases/download/v0.4.0/clipper-0.4.0-win-x64.zip">ZIP без установки</a></div>
+<div class="upcoming">
+  <b>Скоро</b>
+  <span><svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M0 0h18v12H0zM2 2v8h14V2zM7 12h4v2h3v2H4v-2h3z"/></svg>Windows ARM64</span>
+  <span><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M0 0h12v18H0zM2 2v11h8V2zM5 14v2h2v-2z"/></svg>Android</span>
+</div>
+</div>
 <div class="stage">
+<div class="titlebar" aria-hidden="true">C:\CLIPPER\PREVIEW.EXE</div>
 <div class="sun"></div><b class="spark">✦</b><b class="spark two">✦</b>
 <button id="actor" aria-label="Следующий персонаж"><img id="portrait" src="img/default.png" alt="Скрепыш" width="480" height="480"></button>
 <div class="bubble" id="line" aria-live="polite">Похоже, ты собираешься меня скачать!</div>
@@ -36,4 +53,17 @@
 <details><summary>Что записывается в журнал?</summary><p>Только время и код события. Переписка, ключи, названия окон и голос в журнал не попадают. Открой «Обновления и журналы» в меню персонажа, чтобы посмотреть файлы или отключить ежедневную проверку.</p></details>
 <details><summary>Что уходит провайдеру ИИ?</summary><p>В чате отправляется текст сообщения с настройками персонажа и до шести предыдущих пар реплик. Аудио остаётся на компьютере. Передача названия приложения и заголовка окна для реакций выключена по умолчанию. Запросы оплачиваются по тарифам провайдера.</p></details></section>
 </main><footer><a href="https://github.com/toxic8yte/clipper/releases">Все версии</a><a href="https://github.com/toxic8yte/clipper/issues">Сообщить об ошибке ↗</a></footer>
+<script>
+  const toggle = document.getElementById('theme');
+  function renderTheme() {
+    toggle.textContent = root.dataset.theme === 'dark' ? '☼ Светлая тема' : '☾ Тёмная тема';
+  }
+  toggle.onclick = () => {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    renderTheme();
+    try { localStorage.setItem(themeKey, root.dataset.theme); } catch {}
+  };
+  renderTheme();
+  toggle.hidden = false;
+</script>
 <script src="cast.js"></script></body></html>

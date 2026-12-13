@@ -1,0 +1,162 @@
+#theme {
+  font: bold 15px/1.4 "Segoe UI", sans-serif;
+  padding: 8px 14px;
+  border: 2px solid;
+  border-radius: 12px;
+}
+#theme:hover { background: var(--lime) }
+.titlebar, h1 img { display: none }
+@media (max-width: 720px) {
+  header { height: auto; padding: 14px 0; gap: 12px; flex-wrap: wrap }
+  nav { display: contents }
+  nav a { order: 1; text-align: center; flex: 1 0 42% }
+  #theme { font-size: 14px; padding: 6px 9px }
+}
+
+html[data-theme=dark] {
+  color-scheme: dark;
+  --ink: #edf5ff;
+  --aqua: #62ffff;
+  --yellow: #ffef64;
+  --panel: #090976;
+  --silver: #c6c6c6;
+  --raised: inset 2px 2px white, inset -2px -2px #686868;
+  background: #050523;
+}
+[data-theme=dark] body {
+  font-family: Consolas, "Courier New", monospace;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+[data-theme=dark] strong { font: bold 28px Consolas, monospace; color: var(--aqua); letter-spacing: -1px }
+[data-theme=dark] a { color: var(--aqua) }
+[data-theme=dark] nav a::first-letter, [data-theme=dark] a:hover,
+[data-theme=dark] small, [data-theme=dark] summary { color: var(--yellow) }
+[data-theme=dark] :focus-visible { outline: 3px dashed var(--yellow); outline-offset: 3px }
+[data-theme=dark] #theme, [data-theme=dark] .download {
+  background: var(--silver);
+  font-family: inherit;
+  color: black;
+  border: 2px solid black;
+  border-radius: 0;
+  box-shadow: var(--raised), 4px 4px black;
+  transform: none;
+}
+[data-theme=dark] #theme:hover, [data-theme=dark] .download:hover { background: white }
+[data-theme=dark] #theme:active, [data-theme=dark] .download:active {
+  transform: translate(2px,2px);
+  box-shadow: inset 2px 2px #555;
+}
+[data-theme=dark] :is(.hero,.cast,article,#start,.update) {
+  border: 4px double var(--aqua);
+  background: var(--panel);
+  border-radius: 0;
+  box-shadow: 6px 6px black;
+}
+[data-theme=dark] .intro { padding: 8% 4% 8% 8%; min-width: 0 }
+[data-theme=dark] h1 { margin: 28px 0; max-width: 460px }
+[data-theme=dark] h1 span { display: none }
+[data-theme=dark] h1 img { display: block; filter: drop-shadow(5px 5px #030335) }
+[data-theme=dark] h2 { font-family: inherit; letter-spacing: -.04em }
+[data-theme=dark] .intro p { font-size: clamp(17px,1.55vw,20px) }
+[data-theme=dark] .download { background: var(--aqua); padding: 11px 20px; font-size: clamp(16px,1.6vw,20px) }
+[data-theme=dark] .note { font-size: clamp(12px,1.2vw,15px) }
+[data-theme=dark] .stage {
+  width: 92%;
+  margin: 7% auto;
+  background: radial-gradient(#337cb1 1px, transparent 1px) 0 0 / 12px 12px, #030344;
+  border: 5px solid var(--silver);
+  outline: 2px solid black;
+  box-shadow: 8px 8px black, inset 0 0 0 2px #000;
+  padding-top: 30px;
+}
+[data-theme=dark] .titlebar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  inset: 0 0 auto;
+  color: white;
+  font: bold clamp(13px,1.3vw,17px) Consolas, monospace;
+  background: #0000a8;
+  border: 1px solid black;
+  box-shadow: 0 4px var(--silver);
+}
+.titlebar::before, .titlebar::after {
+  content: "▬";
+  color: black;
+  font: bold 14px/26px Arial;
+  text-align: center;
+  width: 30px;
+  background: var(--silver);
+  box-shadow: var(--raised);
+}
+.titlebar::after { content: "▼ ▲"; width: 52px }
+[data-theme=dark] :is(.sun,.spark) { display: none }
+[data-theme=dark] img[src$="/orbitarchik.png"] {
+  filter: drop-shadow(1px 0 white) drop-shadow(-1px 0 white) drop-shadow(0 1px white) drop-shadow(0 -1px white);
+}
+[data-theme=dark] #actor { width: 69%; margin-top: 9% }
+[data-theme=dark] :is(.bubble,#name) {
+  font: bold clamp(13px,1.25vw,16px)/1.2 Consolas, monospace;
+  transform: none;
+  border-radius: 0;
+  box-shadow: 4px 4px black;
+  color: black;
+  background: #fffac1;
+  padding: 9px 12px;
+  border-width: 2px;
+}
+[data-theme=dark] .bubble { top: 44px; right: 4%; max-width: 65% }
+[data-theme=dark] .bubble:after { background: inherit }
+[data-theme=dark] #name { background: var(--aqua); bottom: 4%; right: 4% }
+[data-theme=dark] .cast { padding: 20px 24px }
+[data-theme=dark] #choices button { border-radius: 0; background: #030344 }
+[data-theme=dark] #choices button[aria-pressed=true] { border-color: white; background: var(--aqua); box-shadow: 3px 3px black }
+[data-theme=dark] #choices button:hover { border-color: var(--yellow); transform: none }
+[data-theme=dark] article small, [data-theme=dark] .update small {
+  display: block;
+  background: var(--aqua);
+  color: black;
+  padding: 3px 8px;
+}
+[data-theme=dark] .update { margin-top: 28px; max-width: none; padding: 26px }
+[data-theme=dark] summary { padding: 8px 0 }
+[data-theme=dark] footer { gap: 12px }
+@media (max-width: 950px) {
+  [data-theme=dark] .download { padding: 9px; gap: 6px }
+  [data-theme=dark] .intro { padding: 24px 5% }
+  [data-theme=dark] .stage { aspect-ratio: auto; padding-top: 91px }
+  [data-theme=dark] #actor { margin: 0; width: 78% }
+  [data-theme=dark] .bubble { max-width: 80% }
+}
+@media (max-width: 720px) {
+  [data-theme=dark] .stage { width: 88%; margin: 0 auto 24px }
+  [data-theme=dark] .cast, [data-theme=dark] .update { padding: 14px }
+  [data-theme=dark] .download { font-size: clamp(14px,4vw,18px) }
+  [data-theme=dark] h1 { margin: 18px 0 }
+  [data-theme=dark] .titlebar { font-size: clamp(10px,3vw,14px) }
+  .titlebar::after { width: 40px; font-size: 11px }
+}
+@media (forced-colors: active) {
+  [data-theme=dark] h1 span { display: inline }
+  [data-theme=dark] h1 img { display: none }
+}
+
+.upcoming {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 20px;
+  font: bold clamp(13px,1.15vw,15px)/1.4 Consolas, monospace;
+}
+.upcoming b { padding: 2px 8px; background: #fff0a4; border-radius: 6px }
+.upcoming svg { width: auto }
+.upcoming span { display: inline-flex; align-items: center; gap: 6px }
+[data-theme=dark] .upcoming b { background: var(--yellow); color: black; border-radius: 0 }
+[data-theme=dark] .upcoming svg { color: var(--aqua) }
+@media (max-width: 380px) {
+  .upcoming { font-size: 12px; column-gap: 9px }
+  .upcoming span { gap: 4px }
+}
