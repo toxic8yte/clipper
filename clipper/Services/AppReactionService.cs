@@ -6,6 +6,8 @@ namespace clipper.Services
     public class AppReactionService
     {
         private readonly Random random = new();
+        private readonly Dictionary<string[], Queue<string>> remaining = new();
+        private readonly Dictionary<string[], string> previous = new();
 
         public string? TryGetReaction(ActiveWindowInfo window)
         {
@@ -109,7 +111,15 @@ namespace clipper.Services
             if (phrases.Length == 0)
                 return "";
 
-            return phrases[random.Next(phrases.Length)];
+            if (!remaining.TryGetValue(phrases, out var queue) || queue.Count == 0)
+            {
+                var cycle = phrases.ToArray();
+                random.Shuffle(cycle);
+                if (cycle.Length > 1 && previous.GetValueOrDefault(phrases) == cycle[0])
+                    (cycle[0], cycle[1]) = (cycle[1], cycle[0]);
+                remaining[phrases] = queue = new Queue<string>(cycle);
+            }
+            return previous[phrases] = queue.Dequeue();
         }
     }
 }

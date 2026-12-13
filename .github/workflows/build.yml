@@ -19,12 +19,16 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet build clipper.slnx -c Release
       - run: dotnet run --project tests/Clipper.Tests -c Release --no-build
-      - name: Package portable app
+      - name: Package portable app and offline installers
         run: |
           [xml]$project = Get-Content clipper/clipper.csproj
           $version = $project.Project.PropertyGroup.Version
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Version mismatch' }
           ./clipper/publish-beta.ps1
+          ./clipper/publish-installers.ps1
+      - name: Test installation and removal on clean Windows
+        timeout-minutes: 5
+        run: ./clipper/test-installers.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: ClipperAI-win-x64
@@ -32,6 +36,8 @@ jobs:
           if-no-files-found: error
           path: |
             clipper/artifacts/*.zip
+            clipper/artifacts/*.msi
+            clipper/artifacts/*-setup.exe
             clipper/artifacts/SHA256SUMS-*.txt
 
   release:

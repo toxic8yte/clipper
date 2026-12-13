@@ -19,7 +19,7 @@ namespace clipper.Data
             "Не переживай. Я тоже не понимаю, что происходит."
         };
 
-        public static readonly AppReaction[] AppReactions =
+        private static readonly AppReaction[] SpecialReactions =
         {
             new()
             {
@@ -132,7 +132,11 @@ namespace clipper.Data
                 {
                     "Опять Telegram. Работа закончилась?",
                     "Сейчас будет «я на пять минут».",
-                    "Надеюсь, это рабочий чат."
+                    "Надеюсь, это рабочий чат.",
+                    "«Избранное» — это когда вместо второго мозга у тебя чат с собой.",
+                    "Пока ты выбирал стикер, тема разговора сменилась дважды.",
+                    "Если встретишь там значок скрепки, передавай привет.",
+                    "Кружок с первого дубля? Вот это я понимаю, актёрская школа."
                 }
             },
 
@@ -287,6 +291,8 @@ namespace clipper.Data
                 Probability = 0.5
             }
         };
+
+        public static readonly AppReaction[] AppReactions = [.. SpecialReactions, .. EverydayReactions.All];
 
         public static readonly string[] VpnKeywords =
         {

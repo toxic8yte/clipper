@@ -28,6 +28,7 @@ internal static class Program
             WorkspaceAndBillingFailures().GetAwaiter().GetResult();
             ModelParameters().GetAwaiter().GetResult();
             FailureContracts().GetAwaiter().GetResult();
+            LocalReactions();
             PromptPrivacy();
             Characters(args.Contains("--render"));
             CharacterSettingsUi();
@@ -44,6 +45,32 @@ internal static class Program
             Console.Error.WriteLine(ex);
             return 1;
         }
+    }
+
+    private static void LocalReactions()
+    {
+        var service = new AppReactionService();
+        foreach (var reaction in ReactionLibrary.AppReactions)
+        {
+            var window = new ActiveWindowInfo
+            {
+                ProcessName = reaction.ProcessNames[0].ToUpperInvariant(),
+                Title = reaction.TitleKeywords.FirstOrDefault() ?? "test",
+                ProcessPath = reaction.PathKeywords.FirstOrDefault() ?? ""
+            };
+            var chance = reaction.Probability;
+            reaction.Probability = 1;
+            try
+            {
+                var cycle = Enumerable.Range(0, reaction.Phrases.Length)
+                    .Select(_ => service.TryGetReaction(window)).ToArray();
+                Check(cycle.Distinct().Count() == cycle.Length && cycle.All(p => reaction.Phrases.Contains(p))
+                    && service.TryGetReaction(window) != cycle[^1], $"Local phrase rotation for {reaction.Name}");
+            }
+            finally { reaction.Probability = chance; }
+        }
+        Check(service.TryGetReaction(new ActiveWindowInfo { ProcessName = "unrelated", Title = "YouTube" }) == null,
+            "Site reactions require a browser");
     }
 
     private static void Check(bool condition, string label)
