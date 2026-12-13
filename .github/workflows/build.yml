@@ -29,9 +29,21 @@ jobs:
           ./clipper/publish-installers.ps1
       - name: Verify offline voice model repair
         run: dotnet run --project tests/Clipper.Tests -c Release --no-build -- --voice-archive clipper/artifacts/vosk-model-small-ru-0.22.zip
-      - name: Test EXE and MSI clean installs, upgrades from 0.3.0 and removal
-        timeout-minutes: 12
-        run: ./clipper/test-installers.ps1
+      - name: Verify pinned 0.3.0 installers
+        timeout-minutes: 5
+        run: ./clipper/test-installers.ps1 -Format download
+      - name: Clean MSI installation, launch and removal
+        timeout-minutes: 5
+        run: ./clipper/test-installers.ps1 -Format msi
+      - name: Clean EXE installation, launch and removal
+        timeout-minutes: 5
+        run: ./clipper/test-installers.ps1 -Format exe
+      - name: Upgrade MSI from 0.3.0, launch and remove
+        timeout-minutes: 6
+        run: ./clipper/test-installers.ps1 -Format msi -Upgrade
+      - name: Upgrade EXE from 0.3.0, launch and remove
+        timeout-minutes: 6
+        run: ./clipper/test-installers.ps1 -Format exe -Upgrade
       - uses: actions/upload-artifact@v4
         with:
           name: ClipperAI-win-x64
