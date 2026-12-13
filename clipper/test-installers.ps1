@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Requires a GitHub-hosted runner' }
 [xml]$project = Get-Content "$PSScriptRoot/clipper.csproj"
-$base = "$PSScriptRoot/artifacts/clipper-$($project.Project.PropertyGroup.Version)-win-x64"
+$base = Join-Path $PSScriptRoot "artifacts\clipper-$($project.Project.PropertyGroup.Version)-win-x64"
 $app = "$env:LOCALAPPDATA/Programs/Clipper"
 $model = "$env:LOCALAPPDATA/Clipper/Voice/vosk-model-small-ru-0.22"
 if ((Test-Path $app) -or (Test-Path $model)) { throw 'Expected a clean runner' }
@@ -13,6 +13,8 @@ function Invoke-InstallerCheck($exe, $arguments) {
 }
 
 foreach ($format in 'msi','exe') {
+    Write-Host "Testing $format from $base"
+    if (!(Test-Path "$base.msi")) { throw "Missing $base.msi" }
     if ($format -eq 'msi') { Invoke-InstallerCheck msiexec.exe "/i `"$base.msi`" /qn /norestart" }
     else { Invoke-InstallerCheck "$base-setup.exe" '/install /quiet /norestart' }
     try {
