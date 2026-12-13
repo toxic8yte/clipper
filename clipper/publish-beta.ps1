@@ -1,6 +1,6 @@
 param(
-    [ValidateSet('win-x64', 'win-arm64', 'win-x86')]
-    [string[]]$Runtime = @('win-x64', 'win-arm64')
+    [ValidateSet('win-x64')]
+    [string[]]$Runtime = @('win-x64')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,5 +16,8 @@ foreach ($rid in $Runtime) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'RELEASE.md') -Destination (Join-Path $output 'README.md')
     $archive = Join-Path $artifacts "clipper-$version-$rid.zip"
     Compress-Archive -Path (Join-Path $output '*') -DestinationPath $archive -Force
-    Get-FileHash -LiteralPath $archive -Algorithm SHA256
+    $hash = Get-FileHash -LiteralPath $archive -Algorithm SHA256
+    "$($hash.Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($archive))" |
+        Set-Content -Encoding ascii -LiteralPath (Join-Path $artifacts "SHA256SUMS-$version.txt")
+    $hash
 }

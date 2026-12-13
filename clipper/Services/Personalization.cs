@@ -88,6 +88,7 @@ public sealed class Personalization
     private static readonly string FileName = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Clipper", "style.json");
     public string Character { get; set; } = "default";
+    public int Scale { get; set; } = 60;
     public Top Top { get; set; }
     public Headwear Head { get; set; }
     public Dictionary<string, Personality> Profiles { get; set; } = new();

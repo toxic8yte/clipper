@@ -64,6 +64,7 @@ public partial class MainWindow : Window
         spriteService = new CharacterSpriteService(CharacterCanvas, EyesCanvas, ClippyImage);
         spriteService.SetSprites(archetypeService.Current.Sprites);
         Dress();
+        ResizeCharacter(style.Scale);
         blinkService = new BlinkService(spriteService.SetBlinking);
         cursorTrackingService = new CursorTrackingService(CharacterCanvas, spriteService);
         appWatcherTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -96,6 +97,9 @@ public partial class MainWindow : Window
     private void SetStatus(string text)
     {
         StatusText.Text = text;
+        ThoughtCloud.Width = text.Length <= 12 ? 155 : 260;
+        ThoughtCloud.Height = text.Length <= 12 ? 84 : double.NaN;
+        if (text.Length != 0) SpeechBubble.Visibility = Visibility.Collapsed;
         StatusPanel.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -118,6 +122,7 @@ public partial class MainWindow : Window
     {
         if (stateService.IsSleeping || !IsVisible) return;
         stateService.SetSpeaking();
+        SetStatus("");
         SpeechText.Text = text;
         SpeechBubble.Visibility = Visibility.Visible;
         if (!style.Current().Quiet) AnimationService.React(ClippyTranslate);
@@ -156,7 +161,7 @@ public partial class MainWindow : Window
         speechRequest = request;
         speechRequestAutomatic = automatic;
         lastRequestAt = DateTime.UtcNow;
-        SetStatus("Генерация…");
+        SetStatus("Думаю…");
         var snapshot = SettingsStore.Copy(settings);
         if (style.Current().Tone != Tone.Default)
             snapshot.SystemPrompt += $"\nUse a {style.Current().Tone} conversational tone.";
@@ -184,7 +189,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void CancelSpeech()
+    internal void CancelSpeech()
     {
         speechRequest?.Cancel();
         speechRequest = null;
@@ -193,7 +198,7 @@ public partial class MainWindow : Window
 
     private void OnClippyFellAsleep()
     {
-        if (settingsWindow != null) return;
+        if (settingsWindow != null || chat != null) return;
         CancelSpeech();
         speechTimer.Stop();
         stateService.SetSleeping();
@@ -239,6 +244,7 @@ public partial class MainWindow : Window
 
     private void HideToTray()
     {
+        chat?.Close();
         CancelSpeech();
         Hide();
     }
@@ -281,13 +287,14 @@ public partial class MainWindow : Window
         CharacterView.ReleaseMouseCapture();
         e.Handled = true;
         if (!clicked) return;
+        if (chat != null) { OpenChat(); return; }
         if (stateService.IsSleeping) WakeCharacter();
         await GenerateSpeechAsync(SpeechEvent.Poked);
     }
 
     private async void AppWatcherTimer_Tick(object? sender, EventArgs e)
     {
-        if (!IsVisible || settingsWindow != null) return;
+        if (!IsVisible || settingsWindow != null || chat != null) return;
         ActiveWindowInfo window = ActiveWindowService.GetActiveWindow();
         if (ActiveWindowService.IsClipper(window) || string.IsNullOrWhiteSpace(window.ProcessName)) return;
         lastExternalWindow = window;
@@ -318,7 +325,7 @@ public partial class MainWindow : Window
         await GenerateSpeechAsync(SpeechEvent.AppChanged, automatic: true, window: window);
     }
 
-    private async void OpenSettings()
+    internal async void OpenSettings()
     {
         if (reallyExit) return;
         if (settingsWindow != null) { settingsWindow.Activate(); return; }
@@ -326,6 +333,7 @@ public partial class MainWindow : Window
         if (stateService.IsSleeping) WakeCharacter();
         sleepService.Stop();
         settingsWindow = new SettingsWindow(settings, settingsStore, llm);
+        if (IsVisible) settingsWindow.Owner = (Window?)chat ?? this;
         bool saved = settingsWindow.ShowDialog() == true;
         var updated = settingsWindow.SavedSettings;
         settingsWindow = null;
@@ -334,7 +342,7 @@ public partial class MainWindow : Window
         if (!saved || updated == null) return;
         settings = updated;
         ApplyArchetype(settings.ArchetypeId);
-        await GenerateSpeechAsync(SpeechEvent.Greeting, automatic: true);
+        if (chat == null) await GenerateSpeechAsync(SpeechEvent.Greeting, automatic: true);
     }
 
     private void Window_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
@@ -375,6 +383,11 @@ public partial class MainWindow : Window
         hideItem.Click += (_, _) => HideToTray();
         var exitItem = new MenuItem { Header = "Выйти" };
         exitItem.Click += (_, _) => ExitFromTray();
+        var chatItem = new MenuItem { Header = "Открыть чат…" };
+        chatItem.Click += (_, _) => OpenChat();
+        menu.Items.Add(chatItem);
+        menu.Items.Add(SizeMenu());
+        phraseItem.IsEnabled = currentWindowItem.IsEnabled = chat == null;
         menu.Items.Add(phraseItem);
         menu.Items.Add(currentWindowItem);
         menu.Items.Add(settingsItem);
@@ -396,6 +409,8 @@ public partial class MainWindow : Window
         style.Character = id;
         spriteService.SetSprites(archetypeService.Current.Sprites);
         Dress();
+        ResizeCharacter(style.Scale);
+        RefreshChat();
         stateService.SetIdle();
         sleepService.ResetIdleCycle();
         SpeechBubble.Visibility = Visibility.Collapsed;
@@ -422,6 +437,6 @@ public partial class MainWindow : Window
         }
         settings = next;
         ApplyArchetype(id);
-        if (greet) await GenerateSpeechAsync(SpeechEvent.Greeting);
+        if (greet && chat == null) await GenerateSpeechAsync(SpeechEvent.Greeting);
     }
 }

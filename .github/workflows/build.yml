@@ -1,7 +1,8 @@
-name: Windows build and checks
-
+name: Windows build and release
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -16,13 +17,38 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Build
-        run: dotnet build clipper.slnx -c Release
-      - name: Check provider contracts, settings, and privacy
-        run: dotnet run --project tests/Clipper.Tests -c Release --no-build
-      - name: Publish Windows x64 application
-        run: dotnet publish clipper/clipper.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/ClipperAI-win-x64
+      - run: dotnet build clipper.slnx -c Release
+      - run: dotnet run --project tests/Clipper.Tests -c Release --no-build
+      - name: Package portable app
+        run: |
+          [xml]$project = Get-Content clipper/clipper.csproj
+          $version = $project.Project.PropertyGroup.Version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Version mismatch' }
+          ./clipper/publish-beta.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: ClipperAI-win-x64
-          path: artifacts/ClipperAI-win-x64/
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            clipper/artifacts/*.zip
+            clipper/artifacts/SHA256SUMS-*.txt
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClipperAI-win-x64
+          path: dist
+      - name: Verify and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS-*.txt)
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Скрепыш • Clipper $GITHUB_REF_NAME" --notes-file clipper/RELEASE.md

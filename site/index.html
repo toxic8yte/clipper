@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Скрепыш — Clipper для Windows</title>
+<meta name="description" content="12 персонажей для рабочего стола Windows. Выберите характер, общайтесь в чате и диктуйте сообщения по-русски.">
+<link rel="icon" href="img/default.png"><link rel="stylesheet" href="style.css">
+</head><body>
+<header><strong><svg width="33" height="36" viewBox="0 0 34 36" aria-hidden="true"><path d="M25 14 12 28C5 35 -3 25 4 18L18 4C26 -4 38 8 29 17L15 31C10 36 4 32 3 31M10 21 21 10" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round"/></svg>clipper</strong>
+<nav><a href="#start">Как запустить</a><a href="https://github.com/toxic8yte/clipper">GitHub ↗</a></nav></header>
+<main>
+<section class="hero">
+<div class="intro"><small>WINDOWS 10 / 11 &nbsp; • &nbsp; x64 &nbsp; / &nbsp; v0.2.0</small>
+<h1>Скрепыш</h1>
+<p>Сосед по рабочему столу. Следит глазами за курсором, комментирует происходящее и болтает с тобой в чате.</p>
+<a class="download" href="https://github.com/toxic8yte/clipper/releases/download/v0.2.0/clipper-0.2.0-win-x64.zip"><span>↓</span> Скачать для Windows</a>
+<div class="note">ZIP • Без установки • Для ИИ нужен свой API-ключ</div></div>
+<div class="stage">
+<div class="sun"></div><b class="spark">✦</b><b class="spark two">✦</b>
+<button id="actor" aria-label="Следующий персонаж"><img id="portrait" src="img/default.png" alt="Скрепыш" width="480" height="480"></button>
+<div class="bubble" id="line" aria-live="polite">Похоже, ты собираешься меня скачать!</div>
+<div id="name">Скрепыш</div></div>
+</section>
+<section class="cast" aria-label="Выбор персонажа"><div class="label"><h2>Кто поселится у тебя?</h2><small id="count">01 / 12</small></div>
+<div id="choices"></div></section>
+<section class="features">
+<article><small>01 / ОБРАЗ</small><h2>Наушники или шляпа?</h2><p>Примерь Скрепышу неоновую куртку или гавайскую рубашку. Каждому герою можно задать свой характер и ритм реакций.</p></article>
+<article><small>02 / ДИАЛОГ</small><h2>Слово за слово</h2><p>Нажми на реплику, чтобы открыть чат. Подключи OpenAI, Claude или Gemini. Без ключа останутся готовые фразы и реакции.</p></article>
+<article><small>03 / ДИКТОВКА</small><h2>Можно и голосом</h2><p>Нажми микрофон и говори по-русски. После первой загрузки модели речь распознаётся локально. Проверь текст и нажми Enter.</p></article>
+</section>
+<section id="start"><h2>Как запустить</h2><ol><li>Распакуй весь ZIP в отдельную папку и открой <b>clipper.exe</b>.</li><li>Перетащи героя мышью. Колёсиком меняй размер от 30 до 150 %.</li><li>Правой кнопкой открой меню персонажей, чата и настроек ИИ.</li></ol>
+<details><summary>Что уходит провайдеру ИИ?</summary><p>В чате отправляется текст сообщения с настройками персонажа и до шести предыдущих пар реплик. Аудио остаётся на компьютере. Передача названия приложения и заголовка окна для реакций выключена по умолчанию. Запросы оплачиваются по тарифам провайдера.</p></details></section>
+</main><footer><a href="https://github.com/toxic8yte/clipper/releases">Все версии</a><a href="https://github.com/toxic8yte/clipper/issues">Сообщить об ошибке ↗</a></footer>
+<script src="cast.js"></script></body></html>

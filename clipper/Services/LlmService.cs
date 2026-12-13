@@ -14,7 +14,7 @@ public sealed class LlmException(string message, string? code = null) : Exceptio
 public sealed partial class LlmService(HttpClient client)
 {
     public async Task<string> GenerateAsync(LlmSettings settings, string system, string user,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool chatMode = false)
     {
         if (!settings.IsConfigured)
             throw new LlmException("Добавьте API-ключ в настройках LLM.");
@@ -25,6 +25,17 @@ public sealed partial class LlmService(HttpClient client)
             string text = ParseText(settings.Provider, json.RootElement);
             if (string.IsNullOrWhiteSpace(text))
                 throw new LlmException("Модель не вернула текст. Попробуйте другую модель или промпт.");
+            if (chatMode) return text.Trim();
+            return BubbleText(text);
+        }
+        catch (JsonException)
+        { throw new LlmException("Сервис LLM вернул некорректный ответ."); }
+        catch (InvalidOperationException)
+        { throw new LlmException("Сервис LLM вернул неожиданный формат ответа."); }
+    }
+
+    internal static string BubbleText(string text)
+    {
             text = Regex.Replace(text, @"\s+", " ").Trim().Trim('"', '«', '»');
             if (text.Length > 180)
             {
@@ -32,11 +43,6 @@ public sealed partial class LlmService(HttpClient client)
                 text = text[..end].TrimEnd() + "…";
             }
             return text;
-        }
-        catch (JsonException)
-        { throw new LlmException("Сервис LLM вернул некорректный ответ."); }
-        catch (InvalidOperationException)
-        { throw new LlmException("Сервис LLM вернул неожиданный формат ответа."); }
     }
 
     private static HttpRequestMessage CreateRequest(LlmSettings settings, string system, string user)
